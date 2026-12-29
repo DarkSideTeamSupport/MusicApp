@@ -1,7 +1,7 @@
-"""Диагностика внешних источников: поиск, разбор страницы трека и скачивание.
+"""Диагностика источника треков (YouTube через yt-dlp): поиск, resolve и скачивание.
 
 Запуск:
-    python tools/source_probe.py drivemusic "белые розы"
+    python tools/source_probe.py youtube "кино группа крови"
     python tools/source_probe.py all "кино группа крови" --download
 """
 from __future__ import annotations

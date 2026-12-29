@@ -5,6 +5,7 @@ from app.core.config import get_settings
 from app.core.database import init_engine
 from app.workers.maintenance import cleanup_idempotency, refresh_colikes
 from app.workers.metadata import extract_track_metadata
+from app.workers.queue import QUEUE_NAME
 
 
 async def startup(ctx: dict) -> None:
@@ -20,4 +21,4 @@ class WorkerSettings:
     on_startup = startup
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     max_jobs = 8
-    queue_name = "default"
+    queue_name = QUEUE_NAME

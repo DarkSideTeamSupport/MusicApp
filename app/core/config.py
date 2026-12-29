@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     login_max_failures: int = 2
     login_lock_base_seconds: int = 86_400
 
-    android_version_code: int = 4
-    android_version_name: str = "1.0.3"
+    android_version_code: int = 5
+    android_version_name: str = "1.0.4"
     android_apk_url: str = ""
     android_update_message: str = "Доступна новая версия приложения"
 
@@ -67,17 +67,12 @@ class Settings(BaseSettings):
     import_user_agent: str = "MisucImporter/1.0"
 
     external_download_enabled: bool = True
-    external_download_providers: str = "tunemir,drivemusic,mp3xa,muzkit,pixabay,hitmo"
-    external_download_base_url: str = "https://music.hitmo.net"
-    external_download_base_url_tunemir: str = "https://tunemir.com"
-    external_download_base_url_drivemusic: str = "https://drivemusic.club"
-    external_download_base_url_mp3xa: str = "https://mp3xa.me"
-    external_download_base_url_muzkit: str = "https://muzkit.net"
-    external_download_base_url_pixabay: str = "https://pixabay.com"
+    external_download_providers: str = "youtube"
     external_download_search_timeout_seconds: int = 20
     external_download_search_deadline_seconds: float = 8.0
     external_download_proxy: str = ""
     external_download_timeout_seconds: int = 30
+    youtube_download_timeout_seconds: int = 180
     external_download_auto_approve: bool = True
     external_download_user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "

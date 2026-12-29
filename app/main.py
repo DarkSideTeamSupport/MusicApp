@@ -19,7 +19,7 @@ from app.middleware.request_context import RequestContextMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.middleware.timing import TimingMiddleware
 from app.storage.factory import build_storage
-from app.workers.queue import ArqJobQueue, MemoryJobQueue
+from app.workers.queue import QUEUE_NAME, ArqJobQueue, MemoryJobQueue
 
 
 @asynccontextmanager
@@ -36,7 +36,9 @@ async def lifespan(app: FastAPI):
         from arq import create_pool
         from arq.connections import RedisSettings
 
-        pool = await create_pool(RedisSettings.from_dsn(settings.redis_url))
+        pool = await create_pool(
+            RedisSettings.from_dsn(settings.redis_url), default_queue_name=QUEUE_NAME
+        )
         app.state.arq = pool
         app.state.queue = ArqJobQueue(pool)
     except Exception:

@@ -161,7 +161,7 @@ private fun ExternalBlock(
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Text(
-            "Если трека нет в каталоге — можно найти и скачать его с tunemir.com, drivemusic.club, mp3xa.me, muzkit.net, pixabay.com или hitmo.net",
+            "Если трека нет в каталоге — можно найти и скачать его с YouTube",
             color = MisucColors.Muted,
             fontSize = 13.sp,
         )

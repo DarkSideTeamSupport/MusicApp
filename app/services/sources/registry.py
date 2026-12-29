@@ -2,25 +2,15 @@ from __future__ import annotations
 
 from app.core.config import Settings
 from app.core.errors import ValidationAppError
-from app.services.sources.drivemusic import DrivemusicSource
-from app.services.sources.hitmo import HitmoSource
 from app.services.sources.internet_archive import InternetArchiveSource
-from app.services.sources.mp3xa import Mp3xaSource
-from app.services.sources.muzkit import MuzkitSource
-from app.services.sources.pixabay import PixabaySource
 from app.services.sources.protocol import TrackSource
-from app.services.sources.tunemir import TunemirSource
+from app.services.sources.youtube import YoutubeSource
 
 _EXTERNAL_SOURCES: dict[str, type] = {
-    DrivemusicSource.name: DrivemusicSource,
-    HitmoSource.name: HitmoSource,
-    Mp3xaSource.name: Mp3xaSource,
-    MuzkitSource.name: MuzkitSource,
-    PixabaySource.name: PixabaySource,
-    TunemirSource.name: TunemirSource,
+    YoutubeSource.name: YoutubeSource,
 }
 
-DEFAULT_PROVIDER_ORDER = ("tunemir", "drivemusic", "mp3xa", "muzkit", "pixabay", "hitmo")
+DEFAULT_PROVIDER_ORDER = ("youtube",)
 
 
 def provider_names() -> list[str]:

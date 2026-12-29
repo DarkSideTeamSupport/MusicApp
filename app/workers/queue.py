@@ -1,5 +1,7 @@
 from typing import Any, Protocol
 
+QUEUE_NAME = "default"
+
 
 class JobQueue(Protocol):
     async def enqueue(self, name: str, *args: Any) -> None: ...

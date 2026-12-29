@@ -89,8 +89,7 @@ track_colikes, idempotency_keys, rate_limits
 иначе 403. Android берёт ключ из BuildConfig.STREAM_ACCESS_KEY
 (пусто = без ключа).
 
-Внешний поиск и скачивание (EXTERNAL_DOWNLOAD_PROVIDERS, по умолчанию
-tunemir,drivemusic,mp3xa,muzkit,pixabay,hitmo):
+Внешний поиск и скачивание (EXTERNAL_DOWNLOAD_PROVIDERS, по умолчанию youtube):
 - GET /search/external?q= — поиск по всем провайдерам параллельно, только для
   авторизованных; результаты всех источников объединяются (provider в каждом
   item, limit — на всю выдачу) плюс provider_errors
@@ -107,22 +106,17 @@ tunemir,drivemusic,mp3xa,muzkit,pixabay,hitmo):
   качает аудио в R2, создаёт трек (source=external:<provider>,
   external_id=remote_id, статус approved при EXTERNAL_DOWNLOAD_AUTO_APPROVE),
   чистит кэш поиска
-- провайдеры: app/services/sources/hitmo.py (JSON-скрипты + окно вокруг
-  __adv_download), tunemir.py (блоки .js-trc: data-src/data-dl/data-title/
-  data-subtitle/data-time), drivemusic.py (drivemusic.club, .music-popular__item,
-  подписанный data-url на cdn*.drivemusic.club, remote_id = <раздел>/<id>-<slug>),
-  mp3xa.py (mp3xa.me, .plyr-item: data-id, .name, .song_name, .duration,
-  a.play[data-url] на cdn.mp3xa.me, mime из URL не выводится — всегда audio/mpeg),
-  muzkit.py (muzkit.net, .muzv-item: data-track/data-title/data-artist +
-  .muzv-time, файлы на /uploads/music/...), pixabay.py (pixabay.com/music,
-  __BOOTSTRAP_URL__ JSON: page.results[].sources.src на cdn.pixabay.com,
-  запасной путь — JSON-LD MusicRecording, нужен Accept-Encoding без br).
-  Общая обвязка источников — app/services/sources/web.py
-- hitmo с российских IP требует отключить VPN, иначе 403. Диагностика:
-  python tools/source_probe.py <provider|all> "запрос" [--download],
-  для hitmo также python tools/hitmo_probe.py "URL" --search
-- Android: в Поиске при пустом результате кнопка «Найти в интернете»,
-  список вариантов (артист · источник), тап по варианту = скачивание.
+- провайдер: app/services/sources/youtube.py — yt-dlp (python -m yt_dlp) + ffmpeg.
+  Поиск: ytsearch<N>:<запрос> с --flat-playlist --dump-single-json, remote_id = id
+  видео; resolve: --dump-single-json по watch?v=<id>; скачивание: -f bestaudio/best
+  -x --audio-format mp3 --audio-quality 0 во временный каталог, проверка размера.
+  Таймауты: поиск/резолв — EXTERNAL_DOWNLOAD_TIMEOUT_SECONDS (30),
+  скачивание — YOUTUBE_DOWNLOAD_TIMEOUT_SECONDS (180), прокси — EXTERNAL_DOWNLOAD_PROXY.
+  Название «Исполнитель - Трек» режется на artist/title, иначе artist = канал.
+  Раньше были hitmo/tunemir/drivemusic/mp3xa/muzkit/pixabay — удалены.
+  Диагностика: python tools/source_probe.py youtube "запрос" [--download]
+- Android: в Поиске при пустом результате кнопка «Найти в интернете» (YouTube),
+  список вариантов (артист · YouTube), тап по варианту = скачивание.
   Токены: AuthInterceptor подставляет access, TokenAuthenticator (OkHttp
   authenticator) при 401 дергает POST /auth/refresh и повторяет запрос — без него
   через 15 минут после входа все авторизованные вызовы (внешний поиск, скачивание,
@@ -172,7 +166,7 @@ Access TTL 15 минут, refresh 14 дней.
 - обложка до 5 МБ
 - длительность до 900 секунд
 В production /docs выключен.
-Android-приложение (версия 1.0.3, versionCode 4)
+Android-приложение (версия 1.0.4, versionCode 5)
 ------------------
 Экраны и вкладки:
 - вход / регистрация

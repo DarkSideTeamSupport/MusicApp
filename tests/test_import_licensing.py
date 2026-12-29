@@ -130,5 +130,5 @@ def test_unknown_provider_is_rejected() -> None:
         get_source(get_settings(), "unknown_source")
 
 
-def test_hitmo_provider_is_registered() -> None:
-    assert get_source(get_settings(), "hitmo").name == "hitmo"
+def test_youtube_provider_is_registered() -> None:
+    assert get_source(get_settings(), "youtube").name == "youtube"
