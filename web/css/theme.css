@@ -1,0 +1,84 @@
+:root {
+  --teal-50: #f0fdfa;
+  --teal-100: #ccfbf1;
+  --teal-200: #99f6e4;
+  --teal-300: #5eead4;
+  --teal-400: #2dd4bf;
+  --teal-500: #14b8a6;
+  --teal-600: #0d9488;
+  --teal-700: #0f766e;
+  --teal-800: #115e59;
+  --teal-900: #134e4a;
+  --teal-950: #042f2e;
+
+  --ink-0: #ffffff;
+  --ink-50: #f4f7f7;
+  --ink-100: #e4eaea;
+  --ink-200: #c5d0d0;
+  --ink-300: #9aabab;
+  --ink-400: #6f8282;
+  --ink-500: #516363;
+  --ink-600: #3b4848;
+  --ink-700: #2a3434;
+  --ink-800: #1a2121;
+  --ink-850: #121717;
+  --ink-900: #0b0f0f;
+  --ink-950: #050707;
+  --ink-1000: #000000;
+
+  --gold-50: #fbf7ee;
+  --gold-100: #f4ead0;
+  --gold-200: #ead7a8;
+  --gold-300: #e4c37a;
+  --gold-400: #d4af5a;
+  --gold-500: #c0963d;
+  --gold-600: #9a752c;
+  --gold-700: #755824;
+  --gold-800: #53401f;
+  --gold-900: #3a2d18;
+
+  --surface-page: var(--ink-950);
+  --surface-card: rgb(18 23 23 / 0.62);
+  --surface-raised: rgb(26 33 33 / 0.72);
+  --surface-glass: rgb(255 255 255 / 0.06);
+  --surface-glass-strong: rgb(255 255 255 / 0.1);
+  --text-primary: var(--ink-0);
+  --text-secondary: var(--ink-300);
+  --text-muted: var(--ink-400);
+  --text-on-action: var(--ink-950);
+  --action-primary: var(--teal-400);
+  --action-primary-hover: var(--teal-300);
+  --action-primary-active: var(--teal-500);
+  --accent: var(--gold-300);
+  --accent-strong: var(--gold-400);
+  --border-glass: rgb(255 255 255 / 0.12);
+  --border-strong: rgb(45 212 191 / 0.38);
+  --like: var(--gold-300);
+  --danger: #fb7185;
+  --focus-ring: 0 0 0 3px rgb(45 212 191 / 0.45);
+  --shadow-glass: 0 18px 50px rgb(0 0 0 / 0.45);
+  --blur-glass: 22px;
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 28px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --font-sans: "Manrope", "Segoe UI", sans-serif;
+  --font-display: "Unbounded", "Manrope", sans-serif;
+  --nav-h: 76px;
+  --mini-h: 72px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 220ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 1ms;
+  }
+}

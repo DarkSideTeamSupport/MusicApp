@@ -1,0 +1,185 @@
+package com.misuc.app.data.repo
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.OpenableColumns
+import com.misuc.app.BuildConfig
+import com.misuc.app.data.api.LoginRequestDto
+import com.misuc.app.data.api.MisucApi
+import com.misuc.app.data.api.RegisterRequestDto
+import com.misuc.app.data.api.TrackUploadCompleteDto
+import com.misuc.app.data.api.TrackUploadInitDto
+import com.misuc.app.data.demo.DemoCatalog
+import com.misuc.app.data.local.SessionStore
+import com.misuc.app.data.model.Album
+import com.misuc.app.data.model.Artist
+import com.misuc.app.data.model.HomeFeed
+import com.misuc.app.data.model.SearchHits
+import com.misuc.app.data.model.SessionUser
+import com.misuc.app.data.model.Track
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.UUID
+
+class MusicRepository(
+    private val api: MisucApi,
+    private val sessionStore: SessionStore,
+    private val resolver: ContentResolver,
+    private val uploadClient: OkHttpClient,
+) {
+    suspend fun androidUpdate() = runCatching { api.androidUpdate() }.getOrNull()
+
+    suspend fun home(): HomeFeed = runCatching {
+        val tracks = api.tracks().items.map { it.toModel() }
+        val artists = api.artists().items.map { it.toModel() }
+        val albums = api.albums().items.map { it.toModel() }
+        val genres = api.genres().map { it.toModel() }
+        if (tracks.isEmpty() && artists.isEmpty()) DemoCatalog.home()
+        else HomeFeed(tracks, artists, albums, genres, fromDemo = false)
+    }.getOrElse { DemoCatalog.home() }
+
+    suspend fun search(query: String): SearchHits = runCatching {
+        val dto = api.search(query)
+        SearchHits(
+            tracks = dto.tracks.map { it.toModel() },
+            artists = dto.artists.map { it.toModel() },
+            albums = dto.albums.map { it.toModel() },
+        )
+    }.getOrElse { DemoCatalog.search(query) }
+
+    suspend fun artist(id: String): Artist? = runCatching {
+        api.artist(id).toModel()
+    }.getOrElse { DemoCatalog.artist(id) }
+
+    suspend fun album(id: String): Album? = runCatching {
+        api.album(id).toModel()
+    }.getOrElse { DemoCatalog.album(id) }
+
+    suspend fun likes(): List<Track> = runCatching {
+        api.likes().items.map { it.toModel() }
+    }.getOrElse { emptyList() }
+
+    suspend fun setLiked(trackId: String, liked: Boolean) {
+        runCatching {
+            if (liked) api.like(trackId) else api.unlike(trackId)
+        }
+    }
+
+    suspend fun login(email: String, password: String): SessionUser {
+        val tokens = api.login(LoginRequestDto(email, password))
+        sessionStore.saveTokens(tokens.accessToken, tokens.refreshToken)
+        val me = api.me().toModel()
+        sessionStore.saveProfile(me.email, me.displayName)
+        return me
+    }
+
+    suspend fun register(email: String, password: String, displayName: String): SessionUser {
+        api.register(RegisterRequestDto(email, password, displayName))
+        return login(email, password)
+    }
+
+    suspend fun logout() = sessionStore.clear()
+
+    suspend fun isLoggedIn(): Boolean = !sessionStore.accessToken().isNullOrBlank()
+
+    suspend fun currentName(): String? = sessionStore.displayName.first()
+
+    suspend fun uploadTrack(uri: Uri, title: String, artist: String, album: String?): String {
+        if (!isLoggedIn()) error("Нужно войти, чтобы загрузить трек")
+        val payload = withContext(Dispatchers.IO) { readAudio(uri) }
+        val init = api.initTrackUpload(
+            UUID.randomUUID().toString(),
+            TrackUploadInitDto(
+                title = title.trim(),
+                artistName = artist.trim(),
+                albumTitle = album?.trim()?.ifBlank { null },
+                mimeType = payload.mime,
+                sizeBytes = payload.bytes.size.toLong(),
+            ),
+        )
+        withContext(Dispatchers.IO) {
+            val body = payload.bytes.toRequestBody(payload.mime.toMediaType())
+            val request = Request.Builder()
+                .url(rewriteHost(init.uploadUrl))
+                .put(body)
+                .header("Content-Type", payload.mime)
+                .build()
+            uploadClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("Хранилище отклонило файл (${response.code})")
+            }
+        }
+        val done = api.completeTrackUpload(TrackUploadCompleteDto(init.uploadId))
+        return if (done.status == "approved") {
+            "Трек загружен и доступен в каталоге"
+        } else {
+            "Трек загружен и отправлен на модерацию"
+        }
+    }
+
+    fun streamUrl(track: Track, demo: Boolean): String {
+        return if (demo || track.id.startsWith("t")) {
+            DemoCatalog.streamUrl(track.id)
+        } else {
+            BuildConfig.API_BASE_URL.trimEnd('/') + "/tracks/${track.id}/audio"
+        }
+    }
+
+    private fun readAudio(uri: Uri): AudioPayload {
+        val mime = normalizeMime(resolver.getType(uri), uri)
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: error("Не удалось прочитать файл")
+        if (bytes.isEmpty()) error("Файл пустой")
+        if (bytes.size > 52_428_800) error("Файл больше 50 МБ")
+        return AudioPayload(bytes, mime)
+    }
+
+    private fun normalizeMime(raw: String?, uri: Uri): String {
+        val mime = raw?.lowercase().orEmpty()
+        return when {
+            mime in ALLOWED -> mime
+            mime == "audio/mp3" || mime == "audio/x-mpeg" -> "audio/mpeg"
+            mime == "audio/x-m4a" || mime == "audio/m4a" -> "audio/mp4"
+            uri.toString().endsWith(".mp3", true) -> "audio/mpeg"
+            uri.toString().endsWith(".m4a", true) -> "audio/mp4"
+            uri.toString().endsWith(".flac", true) -> "audio/flac"
+            uri.toString().endsWith(".ogg", true) -> "audio/ogg"
+            uri.toString().endsWith(".wav", true) -> "audio/wav"
+            uri.toString().endsWith(".aac", true) -> "audio/aac"
+            else -> error("Поддерживаются MP3, M4A, AAC, FLAC, OGG и WAV")
+        }
+    }
+
+    fun displayName(uri: Uri): String {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                return cursor.getString(0).substringBeforeLast('.')
+            }
+        }
+        return "Новый трек"
+    }
+
+    private fun rewriteHost(url: String): String {
+        return url
+            .replace("://localhost", "://10.0.2.2")
+            .replace("://127.0.0.1", "://10.0.2.2")
+    }
+
+    private data class AudioPayload(val bytes: ByteArray, val mime: String)
+
+    companion object {
+        private val ALLOWED = setOf(
+            "audio/mpeg",
+            "audio/mp4",
+            "audio/aac",
+            "audio/flac",
+            "audio/ogg",
+            "audio/wav",
+            "audio/x-wav",
+        )
+    }
+}

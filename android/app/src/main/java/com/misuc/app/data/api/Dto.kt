@@ -1,0 +1,134 @@
+package com.misuc.app.data.api
+
+import com.google.gson.annotations.SerializedName
+import com.misuc.app.data.model.Album
+import com.misuc.app.data.model.Artist
+import com.misuc.app.data.model.Genre
+import com.misuc.app.data.model.Playlist
+import com.misuc.app.data.model.SessionUser
+import com.misuc.app.data.model.Track
+
+data class CursorPageDto<T>(
+    val items: List<T> = emptyList(),
+    @SerializedName("next_cursor") val nextCursor: String? = null,
+)
+
+data class TrackDto(
+    val id: String,
+    val title: String,
+    @SerializedName("artist_id") val artistId: String,
+    @SerializedName("artist_name") val artistName: String,
+    @SerializedName("album_id") val albumId: String? = null,
+    @SerializedName("duration_sec") val durationSec: Int? = null,
+    @SerializedName("likes_count") val likesCount: Int = 0,
+    @SerializedName("plays_count") val playsCount: Int = 0,
+) {
+    fun toModel() = Track(
+        id = id,
+        title = title,
+        artistId = artistId,
+        artistName = artistName,
+        albumId = albumId,
+        durationSec = durationSec ?: 0,
+        likesCount = likesCount,
+        playsCount = playsCount,
+    )
+}
+
+data class ArtistDto(
+    val id: String,
+    val name: String,
+    val bio: String? = null,
+) {
+    fun toModel() = Artist(id = id, name = name, bio = bio)
+}
+
+data class AlbumDto(
+    val id: String,
+    val title: String,
+    @SerializedName("artist_id") val artistId: String,
+    @SerializedName("artist_name") val artistName: String,
+) {
+    fun toModel() = Album(id = id, title = title, artistId = artistId, artistName = artistName)
+}
+
+data class GenreDto(
+    val id: String,
+    val name: String,
+    val slug: String,
+) {
+    fun toModel() = Genre(id = id, name = name, slug = slug)
+}
+
+data class SearchDto(
+    val tracks: List<TrackDto> = emptyList(),
+    val artists: List<ArtistDto> = emptyList(),
+    val albums: List<AlbumDto> = emptyList(),
+)
+
+data class LoginRequestDto(
+    val email: String,
+    val password: String,
+)
+
+data class RegisterRequestDto(
+    val email: String,
+    val password: String,
+    @SerializedName("display_name") val displayName: String,
+)
+
+data class TokenPairDto(
+    @SerializedName("access_token") val accessToken: String,
+    @SerializedName("refresh_token") val refreshToken: String,
+)
+
+data class UserDto(
+    val id: String,
+    val email: String,
+    @SerializedName("display_name") val displayName: String,
+) {
+    fun toModel() = SessionUser(id = id, email = email, displayName = displayName)
+}
+
+data class PlaylistDto(
+    val id: String,
+    val title: String,
+) {
+    fun toModel() = Playlist(id = id, title = title)
+}
+
+data class LikeDto(
+    val liked: Boolean = true,
+)
+
+data class TrackUploadInitDto(
+    val title: String,
+    @SerializedName("artist_name") val artistName: String,
+    @SerializedName("album_title") val albumTitle: String? = null,
+    @SerializedName("genre_ids") val genreIds: List<String> = emptyList(),
+    @SerializedName("mime_type") val mimeType: String,
+    @SerializedName("size_bytes") val sizeBytes: Long,
+)
+
+data class UploadInitDto(
+    @SerializedName("upload_id") val uploadId: String,
+    @SerializedName("object_key") val objectKey: String,
+    @SerializedName("upload_url") val uploadUrl: String,
+    @SerializedName("expires_in") val expiresIn: Int,
+)
+
+data class TrackUploadCompleteDto(
+    @SerializedName("track_id") val trackId: String,
+)
+
+data class UploadCompleteDto(
+    val id: String,
+    val status: String,
+)
+
+data class AppUpdateDto(
+    @SerializedName("version_code") val versionCode: Int = 0,
+    @SerializedName("version_name") val versionName: String = "",
+    @SerializedName("apk_url") val apkUrl: String = "",
+    val message: String = "",
+)

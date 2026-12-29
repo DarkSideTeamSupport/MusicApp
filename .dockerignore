@@ -1,0 +1,14 @@
+.git
+.env
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+android
+web
+data
+uploads
+яндекс
+*.apk
+*.log

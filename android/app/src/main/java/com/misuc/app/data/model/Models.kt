@@ -1,0 +1,57 @@
+package com.misuc.app.data.model
+
+data class Track(
+    val id: String,
+    val title: String,
+    val artistId: String,
+    val artistName: String,
+    val albumId: String?,
+    val durationSec: Int,
+    val likesCount: Int,
+    val playsCount: Int,
+)
+
+data class Artist(
+    val id: String,
+    val name: String,
+    val bio: String? = null,
+)
+
+data class Album(
+    val id: String,
+    val title: String,
+    val artistId: String,
+    val artistName: String,
+)
+
+data class Genre(
+    val id: String,
+    val name: String,
+    val slug: String,
+)
+
+data class Playlist(
+    val id: String,
+    val title: String,
+    val trackCount: Int = 0,
+)
+
+data class SearchHits(
+    val tracks: List<Track> = emptyList(),
+    val artists: List<Artist> = emptyList(),
+    val albums: List<Album> = emptyList(),
+)
+
+data class HomeFeed(
+    val tracks: List<Track>,
+    val artists: List<Artist>,
+    val albums: List<Album>,
+    val genres: List<Genre>,
+    val fromDemo: Boolean,
+)
+
+data class SessionUser(
+    val id: String,
+    val email: String,
+    val displayName: String,
+)
