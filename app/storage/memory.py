@@ -30,6 +30,9 @@ class MemoryStorageClient:
     def put(self, key: str, body: bytes, content_type: str) -> None:
         self.objects[key] = (body, content_type)
 
+    async def put_bytes(self, key: str, body: bytes, content_type: str) -> None:
+        self.objects[key] = (body, content_type)
+
     def fingerprint(self, key: str) -> str:
         body, _ = self.objects[key]
         return sha256(body).hexdigest()

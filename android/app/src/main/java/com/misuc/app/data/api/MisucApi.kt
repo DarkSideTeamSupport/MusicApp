@@ -84,4 +84,13 @@ interface MisucApi {
 
     @GET("app/android")
     suspend fun androidUpdate(): AppUpdateDto
+
+    @GET("search/external")
+    suspend fun externalSearch(
+        @Query("q") query: String,
+        @Query("limit") limit: Int = 10,
+    ): ExternalSearchDto
+
+    @POST("search/external/download")
+    suspend fun externalDownload(@Body body: ExternalDownloadRequestDto): ExternalDownloadDto
 }

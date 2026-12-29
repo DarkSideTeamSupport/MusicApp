@@ -1,0 +1,167 @@
+from __future__ import annotations
+
+import httpx
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.cache.layered import LayeredCache
+from app.core.config import Settings
+from app.core.errors import ValidationAppError
+from app.models.track import Track
+from app.models.user import User
+from app.repositories.track_repo import TrackRepository
+from app.schemas.external_download import (
+    ExternalCandidate,
+    ExternalDownloadRequest,
+    ExternalDownloadResult,
+    ProviderError,
+)
+from app.services.catalog_write import CatalogWriteService
+from app.services.sources.licensing import media_block_reason
+from app.services.sources.registry import external_provider_names, get_external_source
+from app.storage.keys import track_object_key
+from app.storage.mime import audio_ext, detect_audio_mime
+from app.storage.protocol import StorageClient
+from app.workers.queue import JobQueue
+
+
+class ExternalDownloadService:
+    def __init__(
+        self,
+        session: AsyncSession,
+        storage: StorageClient,
+        settings: Settings,
+        queue: JobQueue,
+        cache: LayeredCache | None = None,
+    ) -> None:
+        self._session = session
+        self._storage = storage
+        self._settings = settings
+        self._queue = queue
+        self._cache = cache
+        self._tracks = TrackRepository(session)
+        self._catalog = CatalogWriteService(session)
+
+    async def search(self, query: str, limit: int) -> tuple[list[ExternalCandidate], list[ProviderError]]:
+        cleaned = " ".join(query.strip().split())
+        if len(cleaned) < 2:
+            raise ValidationAppError("Query is too short")
+        errors: list[ProviderError] = []
+        for provider in external_provider_names(self._settings):
+            try:
+                remotes = await get_external_source(self._settings, provider).search(cleaned, limit)
+            except Exception as exc:  # noqa: BLE001 - один источник не должен ломать поиск
+                errors.append(ProviderError(provider=provider, reason=_error_reason(exc)))
+                continue
+            if remotes:
+                return [
+                    ExternalCandidate(
+                        provider=item.provider,
+                        remote_id=item.remote_id,
+                        title=item.title,
+                        artist=item.artist,
+                        duration_sec=item.duration_sec,
+                        album=item.album,
+                    )
+                    for item in remotes
+                ], errors
+        return [], errors
+
+    async def download(self, user: User, payload: ExternalDownloadRequest) -> ExternalDownloadResult:
+        provider = payload.provider or external_provider_names(self._settings)[0]
+        source = get_external_source(self._settings, provider)
+        remote = await source.resolve(payload.remote_id)
+        if remote is None or remote.mime_type is None:
+            raise ValidationAppError("Track file is not available on external source")
+        reason = media_block_reason(remote, self._settings)
+        if reason is not None:
+            raise ValidationAppError("Track is not importable", {"reason": reason})
+        title = (payload.title or remote.title)[:200]
+        artist = (payload.artist or remote.artist)[:200]
+        source_tag = self._source_tag(provider)
+        existing = await self._tracks.get_by_external_id(source_tag, remote.remote_id)
+        if existing is not None:
+            return ExternalDownloadResult(
+                id=existing.id,
+                status=existing.status,
+                title=title,
+                artist=artist,
+                deduplicated=True,
+            )
+        body = await source.download(remote, self._settings.upload_max_track_bytes)
+        if not body:
+            raise ValidationAppError("Empty file")
+        detected = detect_audio_mime(body[:32])
+        if detected is None:
+            raise ValidationAppError("Invalid media type")
+        approved = self._settings.external_download_auto_approve or user.role == "admin"
+        track = await self._create_track(
+            user, source_tag, remote.remote_id, title, artist, detected, len(body), approved
+        )
+        try:
+            await self._storage.put_bytes(str(track.file_key), body, detected)
+            await self._session.commit()
+        except IntegrityError:
+            await self._session.rollback()
+            duplicate = await self._tracks.get_by_external_id(source_tag, remote.remote_id)
+            if duplicate is None:
+                raise ValidationAppError("Track already imported") from None
+            return ExternalDownloadResult(
+                id=duplicate.id,
+                status=duplicate.status,
+                title=title,
+                artist=artist,
+                deduplicated=True,
+            )
+        await self._queue.enqueue("extract_track_metadata", str(track.id))
+        await self._invalidate_caches()
+        return ExternalDownloadResult(id=track.id, status=track.status, title=title, artist=artist)
+
+    async def _create_track(
+        self,
+        user: User,
+        source_tag: str,
+        remote_id: str,
+        title: str,
+        artist: str,
+        mime_type: str,
+        size_bytes: int,
+        approved: bool,
+    ) -> Track:
+        artist_row = await self._catalog.get_or_create_artist(artist or "Unknown artist")
+        track = Track(
+            title=title,
+            artist_id=artist_row.id,
+            album_id=None,
+            mime_type=mime_type,
+            size_bytes=size_bytes,
+            status="approved" if approved else "pending",
+            uploaded_by=user.id,
+            source=source_tag,
+            external_id=remote_id,
+        )
+        await self._tracks.add(track)
+        track.file_key = track_object_key(track.id, audio_ext(mime_type))
+        await self._tracks.add_artist_link(track.id, artist_row.id)
+        return track
+
+    async def _invalidate_caches(self) -> None:
+        if self._cache is None:
+            return
+        await self._cache.delete_prefix("v1:search:")
+        await self._cache.delete_prefix("v1:reco:")
+
+    @staticmethod
+    def _source_tag(provider: str) -> str:
+        return f"external:{provider}"[:32]
+
+
+def _error_reason(exc: Exception) -> str:
+    if isinstance(exc, ValidationAppError):
+        status = exc.details.get("status")
+        if status in {401, 403, 451}:
+            return "blocked"
+        return "unavailable"
+    if isinstance(exc, httpx.HTTPError):
+        return "network"
+    return "error"

@@ -18,6 +18,7 @@ android {
         versionCode = 2
         versionName = "1.0.1"
         buildConfigField("String", "API_BASE_URL", "\"http://13.143.162.162/\"")
+        buildConfigField("String", "STREAM_ACCESS_KEY", "\"\"")
     }
 
     buildTypes {

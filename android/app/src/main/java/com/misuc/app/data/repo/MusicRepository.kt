@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.misuc.app.BuildConfig
 import com.misuc.app.data.api.LoginRequestDto
+import com.misuc.app.data.api.ExternalDownloadRequestDto
 import com.misuc.app.data.api.MisucApi
 import com.misuc.app.data.api.RegisterRequestDto
 import com.misuc.app.data.api.TrackUploadCompleteDto
@@ -13,6 +14,9 @@ import com.misuc.app.data.demo.DemoCatalog
 import com.misuc.app.data.local.SessionStore
 import com.misuc.app.data.model.Album
 import com.misuc.app.data.model.Artist
+import com.misuc.app.data.model.ExternalCandidate
+import com.misuc.app.data.model.ExternalSearchResult
+import com.misuc.app.data.model.ProviderError
 import com.misuc.app.data.model.HomeFeed
 import com.misuc.app.data.model.SearchHits
 import com.misuc.app.data.model.SessionUser
@@ -51,6 +55,27 @@ class MusicRepository(
             albums = dto.albums.map { it.toModel() },
         )
     }.getOrElse { DemoCatalog.search(query) }
+
+    suspend fun externalSearch(query: String): ExternalSearchResult = runCatching {
+        val dto = api.externalSearch(query)
+        ExternalSearchResult(
+            candidates = dto.items.map { it.toModel() },
+            providerErrors = dto.providerErrors.map { ProviderError(it.provider, it.reason) },
+        )
+    }.getOrElse { ExternalSearchResult() }
+
+    suspend fun externalDownload(candidate: ExternalCandidate): String {
+        if (!isLoggedIn()) error("Нужно войти, чтобы скачать трек")
+        val result = api.externalDownload(
+            ExternalDownloadRequestDto(
+                provider = candidate.provider.ifBlank { null },
+                remoteId = candidate.remoteId,
+                title = candidate.title,
+                artist = candidate.artist,
+            ),
+        )
+        return if (result.deduplicated) "Трек уже есть в каталоге" else "Трек добавлен в каталог"
+    }
 
     suspend fun artist(id: String): Artist? = runCatching {
         api.artist(id).toModel()
@@ -125,7 +150,9 @@ class MusicRepository(
         return if (demo || track.id.startsWith("t")) {
             DemoCatalog.streamUrl(track.id)
         } else {
-            BuildConfig.API_BASE_URL.trimEnd('/') + "/tracks/${track.id}/audio"
+            val base = BuildConfig.API_BASE_URL.trimEnd('/') + "/tracks/${track.id}/audio"
+            val key = BuildConfig.STREAM_ACCESS_KEY
+            if (key.isBlank()) base else base + "?key=" + Uri.encode(key)
         }
     }
 

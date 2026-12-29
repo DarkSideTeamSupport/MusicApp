@@ -52,6 +52,15 @@ class TrackRepository:
         result = await self._session.execute(stmt)
         return int(result.scalar_one())
 
+    async def get_by_external_id(self, source: str, external_id: str) -> Track | None:
+        stmt = (
+            select(Track)
+            .where(Track.source == source, Track.external_id == external_id)
+            .limit(1)
+        )
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()
+
     async def get_detail_row(self, track_id: UUID) -> tuple[Track, str, str | None] | None:
         stmt = (
             select(Track, Artist.name, Album.title)

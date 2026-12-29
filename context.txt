@@ -1,0 +1,219 @@
+
+Misuc / MisucApp — контекст проекта
+================================
+Что это
+-------
+Misuc — стриминговый музыкальный сервис в духе Spotify / Яндекс Музыки.
+Пользователь регистрируется, слушает треки, лайкает, собирает плейлисты,
+ищет по каталогу и получает рекомендации («Волна»).
+Каталог наполняется загрузкой своих файлов: пользователь или админ
+заливает аудио и обложку. Дополнительно есть админский импорт только из
+источников с машиночитаемой свободной лицензией (CC / public domain,
+сейчас Internet Archive API): запись создаётся pending и проходит
+обычную модерацию. Сценарий hitmo.net: пользователь ищет трек, если в
+каталоге пусто — жмёт «Найти на hitmo.net», выбирает кандидата, бэкенд
+скачивает файл в R2 и создаёт трек, который сразу находится штатным
+поиском (EXTERNAL_DOWNLOAD_*, см. раздел API).
+Репозиторий: https://github.com/DarkSideTeamSupport/MusicApp.git
+Локальная папка: E:\projects\MisucApp
+Имя продукта в Android: Misuc
+Пакет Android: com.misuc.app
+Состав репозитория
+------------------
+app/                 FastAPI-бэкенд
+alembic/             миграции PostgreSQL
+android/             клиент Kotlin + Jetpack Compose
+deploy/              nginx-конфиг продакшена
+tmp/                 временные скрипты
+tests/               pytest бэкенда
+tools/import_folder.py  bulk-загрузка локальной папки (mp3/flac + обложки)
+                     через публичный API: init -> PUT -> complete
+tools/hitmo_probe.py диагностика парсера hitmo на живой странице
+docker-compose.yml   локальный стек: Postgres, Redis, MinIO, API, worker
+docker-compose.prod.yml  прод: Postgres, Redis, API, worker (без MinIO)
+Dockerfile           образ API/worker, Python 3.12 + ffmpeg
+.env.example         шаблон переменных окружения
+.env                 локальные секреты, в git не входит
+Стек
+----
+Бэкенд:
+- Python 3.12 / FastAPI / Gunicorn + Uvicorn workers
+- SQLAlchemy 2 async + asyncpg + Alembic
+- PostgreSQL 16
+- Redis 7: кэш, rate limit, очередь ARQ
+- JWT access/refresh, пароли Argon2
+- Cloudflare R2 (S3 API) для аудио и обложек; локально MinIO
+- mutagen + ffprobe для длительности и битрейта
+Android:
+- Kotlin, Jetpack Compose, Material 3
+- Retrofit / OkHttp / Gson
+- Media3 ExoPlayer + MediaSessionService
+- minSdk 26, targetSdk 36, Java 17
+- versionCode 2, versionName 1.0.1
+- API_BASE_URL = http://13.143.162.162/
+Прод:
+- Ubuntu VPS, Docker Compose, Nginx, UFW
+- Fail2ban + f2b-manager
+- API слушает только 127.0.0.1:8000, снаружи порт 80 через Nginx
+Архитектура бэкенда
+-------------------
+Слои:
+- app/api          HTTP-роутеры
+- app/services     бизнес-логика
+- app/repositories доступ к БД
+- app/models       SQLAlchemy-модели
+- app/schemas      Pydantic DTO
+- app/storage      R2 / диск / память
+- app/cache        memory + Redis
+- app/recommendations  hybrid: content 0.8 + collab 0.2 + popular fallback
+- app/workers      ARQ: метаданные трека, очистка idempotency, пересчёт co-likes
+- app/middleware   request id, timing, security headers, rate limit
+Основные таблицы:
+users, refresh_tokens, artists, albums, genres,
+tracks, track_artists, track_genres,
+likes, play_history, playlists, playlist_tracks,
+track_colikes, idempotency_keys, rate_limits
+Статус трека: pending → published / rejected (модерация админом).
+Поток загрузки:
+1. POST /uploads/track/init  → presigned URL
+2. клиент кладёт файл в хранилище
+3. POST /uploads/track/complete → worker extract_track_metadata
+Стрим:
+- GET /tracks/{id}/stream  редирект на presigned URL
+- GET /tracks/{id}/audio   отдача с Range
+- POST /tracks/{id}/play   учёт прослушивания
+
+Приватный режим (APP_PRIVATE_MODE=true, ключи в STREAM_ACCESS_KEYS через запятую):
+/stream и /audio требуют ключ — заголовок X-Access-Key или query ?key=,
+иначе 403. Android берёт ключ из BuildConfig.STREAM_ACCESS_KEY
+(пусто = без ключа).
+
+Внешний поиск и скачивание (EXTERNAL_DOWNLOAD_PROVIDERS, по умолчанию hitmo,tunemir):
+- GET /search/external?q= — поиск по провайдерам по очереди, только для
+  авторизованных; берётся первый провайдер, у которого есть результаты,
+  и возвращаются все его варианты (provider в каждом item) плюс
+  provider_errors [{provider, reason: blocked|unavailable|network|error}]
+  по упавшим источникам
+- POST /search/external/download — {provider, remote_id, title, artist}:
+  качает аудио в R2, создаёт трек (source=external:<provider>,
+  external_id=remote_id, статус approved при EXTERNAL_DOWNLOAD_AUTO_APPROVE),
+  чистит кэш поиска
+- провайдеры: app/services/sources/hitmo.py (JSON-скрипты + окна вокруг
+  __adv_download), app/services/sources/tunemir.py (блоки .js-trc:
+  data-src/data-dl/data-title/data-subtitle/data-time; поиск —
+  POST /index.php?do=search, при пустом результате по фразе ищет по
+  самому длинному слову). hitmo с российских IP требует отключить VPN,
+  иначе 403 — проверить: python tools/hitmo_probe.py "URL" --search
+- Android: в Поиске при пустом результате кнопка «Найти в интернете»,
+  список вариантов (артист · источник), тап по варианту = скачивание
+API
+---
+Публичное / пользовательское:
+GET  /health
+GET  /app/android                 версия приложения для автообновления
+POST /auth/register
+POST /auth/login
+POST /auth/refresh
+GET  /me
+GET  /tracks, /tracks/{id}
+GET  /artists, /artists/{id}
+GET  /albums, /albums/{id}
+GET  /genres
+GET  /search?q=&type=&limit=
+GET  /search/external?q=&limit=   поиск на music.hitmo.net (нужен вход)
+POST /search/external/download   {remote_id,title,artist} -> качает файл в R2,
+                                 создаёт трек (source=external:hitmo) и чистит
+                                 кэш поиска, чтобы трек сразу находился
+GET  /recommendations
+POST /tracks/{id}/like
+DELETE /tracks/{id}/like
+GET  /me/likes
+CRUD /playlists и треки внутри плейлиста
+POST /uploads/track/init|complete
+POST /uploads/cover/init|complete
+GET  /tracks/{id}/stream
+GET  /tracks/{id}/audio
+POST /tracks/{id}/play
+Админ (/admin):
+пользователи и роли, pending-треки и смена статуса,
+создание/удаление артистов, альбомов, жанров,
+импорт из свободных источников:
+GET  /admin/import/providers
+GET  /admin/import/search?provider=&q=&limit=
+POST /admin/import/tracks  {provider, remote_id, genre_ids}
+Авторизация: Bearer JWT.
+Access TTL 15 минут, refresh 14 дней.
+Логин: после 2 неверных паролей аккаунт блокируется на 24 часа
+(LOGIN_MAX_FAILURES=2, LOGIN_LOCK_BASE_SECONDS=86400).
+Лимиты загрузок по умолчанию:
+- трек до 50 МБ
+- обложка до 5 МБ
+- длительность до 900 секунд
+В production /docs выключен.
+Android-приложение
+------------------
+Экраны и вкладки:
+- вход / регистрация
+- Волна (рекомендации)
+- Поиск
+- Коллекция
+- Любимое
+- артист, альбом, сейчас играет, загрузка трека
+Поведение:
+- мини-плеер внутри приложения
+- MediaSessionService: во время воспроизведения в шторке уведомлений
+системный мини-плеер (play/pause, название, артист)
+- при старте GET /app/android; если version_code на сервере больше,
+чем у установленного APK, показывается диалог обновления
+- сессия хранится локально (DataStore)
+- если API недоступен, репозиторий может показать demo-каталог
+Визуальный стиль:
+тёмный фон #05070A, акцент teal #2DD4BF, золото #E4C37A,
+стеклянные карточки, светлый текст.
+Сборка debug APK:
+android/app/build/outputs/apk/debug/app-debug.apk
+Нужны JDK 17 (на этой машине E:\Java), Android SDK E:\StudioAndroidSdk.
+Продакшен
+---------
+Сервер: 13.143.162.162
+Код на сервере: /opt/misuc
+Compose: docker-compose.prod.yml
+Nginx: deploy/nginx-misuc.conf
+/              → proxy на 127.0.0.1:8000
+/app/misuc.apk → файл /opt/misuc/apk/misuc.apk
+Проверка API: http://13.143.162.162/health
+Проверка версии: http://13.143.162.162/app/android
+Скачать APK: http://13.143.162.162/app/misuc.apk
+Хранилище прода: Cloudflare R2, бакет misuc-audio.
+Секреты только в /opt/misuc/.env на сервере и в локальном .env.
+В context.txt ключи, пароли и токены не записываются. Сам файл в гит не заливать.
+На VPS:
+- UFW: 22, 80, 443
+- Fail2ban jail sshd: 2 попытки, бан 24 часа
+- f2b-manager установлен; Telegram-бот не настроен, пока нет token и user id
+- GitHub с самого VPS в момент деплоя был недоступен, код заливали по SSH
+Локальный запуск
+----------------
+1. Скопировать .env.example в .env и заполнить секреты
+2. docker compose up --build
+локально API: http://127.0.0.1:8000
+MinIO: localhost:9000 / консоль 9001
+3. Android: открыть android/ в Android Studio или
+gradle assembleDebug
+Для эмулятора API_BASE_URL нужно сменить с прод-IP на локальный адрес
+Правила работы с репозиторием
+-----------------------------
+- Не коммитить .env, ключи R2, пароли, токены
+- Не удалять таблицы и данные БД без явной просьбы
+- Не добавлять импорт треков со сторонних сайтов без свободной лицензии
+  (импорт допустим только через app/services/sources с license-gate)
+- Не писать README без просьбы
+- Тесты не гонять без просьбы
+- Коммиты conventional: feat, fix, chore, docs, refactor, test
+- Основной клиент — Android
+- Временные скрипты писать только в tmp/
+Текущее состояние
+-----------------
+Бэкенд, Android-клиент, R2, Docker-деплой, автообновление APK,
+мини-плеер в шторке, лимит логина 2/24ч и Fail2ban на сервере уже сделаны.
+Каталог пустой, пока в него не загрузят свои аудиофайлы.

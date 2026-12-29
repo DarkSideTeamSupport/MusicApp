@@ -69,4 +69,13 @@ class R2StorageClient:
         async with self._client() as client:
             await client.download_file(self._settings.r2_bucket, key, path)
 
+    async def put_bytes(self, key: str, body: bytes, content_type: str) -> None:
+        async with self._client() as client:
+            await client.put_object(
+                Bucket=self._settings.r2_bucket,
+                Key=key,
+                Body=body,
+                ContentType=content_type,
+            )
+
 

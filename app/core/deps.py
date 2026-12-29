@@ -1,8 +1,9 @@
+import hmac
 from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, Header, Request
+from fastapi import Depends, Header, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -84,3 +85,18 @@ def get_idempotency_key(
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> str | None:
     return idempotency_key
+
+
+async def require_stream_access(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    key: Annotated[str | None, Query(max_length=200)] = None,
+) -> None:
+    if not settings.app_private_mode:
+        return
+    provided = request.headers.get("X-Access-Key") or key
+    if provided and any(
+        hmac.compare_digest(provided, allowed) for allowed in settings.stream_key_list
+    ):
+        return
+    raise ForbiddenError("Stream access key required")

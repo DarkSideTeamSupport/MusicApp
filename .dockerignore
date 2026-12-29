@@ -6,9 +6,9 @@ __pycache__
 *.pyc
 .pytest_cache
 android
-web
 data
 uploads
-яндекс
+tmp
 *.apk
 *.log
+

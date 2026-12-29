@@ -68,7 +68,7 @@ class LocalDiskStorage:
     async def download_to_path(self, key: str, path: str) -> None:
         Path(path).write_bytes(self._path(key).read_bytes())
 
-    def put_bytes(self, key: str, body: bytes, content_type: str) -> None:
+    async def put_bytes(self, key: str, body: bytes, content_type: str) -> None:
         path = self._path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(body)

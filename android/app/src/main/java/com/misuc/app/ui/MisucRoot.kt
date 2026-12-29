@@ -101,6 +101,8 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onMore = viewModel::openMenu,
                     onArtist = { nav.navigate("artist/$it") },
                     onAlbum = { nav.navigate("album/$it") },
+                    onExternalSearch = viewModel::searchExternal,
+                    onExternalDownload = viewModel::downloadExternal,
                 )
             }
             composable(TabDest.Collection.route) {

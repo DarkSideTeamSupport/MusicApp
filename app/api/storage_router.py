@@ -30,7 +30,7 @@ async def put_object(
     if not local.verify("PUT", key, exp, ct, sig):
         raise ForbiddenError("Invalid upload signature")
     body = await request.body()
-    local.put_bytes(key, body, ct)
+    await local.put_bytes(key, body, ct)
     return {"status": "ok"}
 
 

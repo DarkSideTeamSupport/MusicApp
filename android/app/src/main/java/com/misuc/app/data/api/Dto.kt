@@ -132,3 +132,44 @@ data class AppUpdateDto(
     @SerializedName("apk_url") val apkUrl: String = "",
     val message: String = "",
 )
+
+data class ExternalCandidateDto(
+    @SerializedName("remote_id") val remoteId: String,
+    val title: String,
+    val artist: String,
+    val provider: String = "",
+    @SerializedName("duration_sec") val durationSec: Int? = null,
+) {
+    fun toModel() = com.misuc.app.data.model.ExternalCandidate(
+        remoteId = remoteId,
+        title = title,
+        artist = artist,
+        provider = provider,
+        durationSec = durationSec ?: 0,
+    )
+}
+
+data class ExternalSearchDto(
+    val items: List<ExternalCandidateDto> = emptyList(),
+    @SerializedName("provider_errors") val providerErrors: List<ExternalProviderErrorDto> = emptyList(),
+)
+
+data class ExternalProviderErrorDto(
+    val provider: String = "",
+    val reason: String = "",
+)
+
+data class ExternalDownloadRequestDto(
+    val provider: String? = null,
+    @SerializedName("remote_id") val remoteId: String,
+    val title: String? = null,
+    val artist: String? = null,
+)
+
+data class ExternalDownloadDto(
+    val id: String,
+    val status: String = "",
+    val title: String = "",
+    val artist: String = "",
+    val deduplicated: Boolean = false,
+)

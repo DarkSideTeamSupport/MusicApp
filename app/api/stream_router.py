@@ -7,7 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cache.layered import LayeredCache
 from app.core.config import Settings, get_settings
-from app.core.deps import get_cache, get_current_user, get_db, get_optional_user, get_storage
+from app.core.deps import (
+    get_cache,
+    get_current_user,
+    get_db,
+    get_optional_user,
+    get_storage,
+    require_stream_access,
+)
 from app.models.user import User
 from app.schemas.play import PlayRequest, PlayResponse
 from app.services.audio_range import parse_range
@@ -18,7 +25,7 @@ from app.storage.protocol import StorageClient
 router = APIRouter(tags=["stream"])
 
 
-@router.get("/tracks/{track_id}/stream")
+@router.get("/tracks/{track_id}/stream", dependencies=[Depends(require_stream_access)])
 async def stream_track(
     track_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db)],
@@ -31,7 +38,7 @@ async def stream_track(
     return RedirectResponse(url=url, status_code=302)
 
 
-@router.get("/tracks/{track_id}/audio")
+@router.get("/tracks/{track_id}/audio", dependencies=[Depends(require_stream_access)])
 async def audio_track(
     track_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db)],

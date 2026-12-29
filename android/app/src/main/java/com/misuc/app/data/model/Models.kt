@@ -42,6 +42,36 @@ data class SearchHits(
     val albums: List<Album> = emptyList(),
 )
 
+data class ExternalCandidate(
+    val remoteId: String,
+    val title: String,
+    val artist: String,
+    val provider: String = "",
+    val durationSec: Int = 0,
+) {
+    val providerLabel: String
+        get() = providerLabel(provider)
+}
+
+fun providerLabel(provider: String): String = when (provider) {
+    "hitmo" -> "hitmo.net"
+    "tunemir" -> "tunemir.com"
+    else -> provider
+}
+
+data class ProviderError(
+    val provider: String,
+    val reason: String,
+) {
+    val label: String
+        get() = providerLabel(provider)
+}
+
+data class ExternalSearchResult(
+    val candidates: List<ExternalCandidate> = emptyList(),
+    val providerErrors: List<ProviderError> = emptyList(),
+)
+
 data class HomeFeed(
     val tracks: List<Track>,
     val artists: List<Artist>,

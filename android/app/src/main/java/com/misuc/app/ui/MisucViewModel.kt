@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.misuc.app.data.demo.DemoCatalog
 import com.misuc.app.data.model.Album
 import com.misuc.app.data.model.Artist
+import com.misuc.app.data.model.ExternalCandidate
+import com.misuc.app.data.model.ProviderError
 import com.misuc.app.data.model.HomeFeed
 import com.misuc.app.data.model.SearchHits
 import com.misuc.app.data.model.Track
@@ -27,6 +29,9 @@ data class CatalogState(
     val likedTracks: List<Track> = emptyList(),
     val searchQuery: String = "",
     val searchHits: SearchHits = SearchHits(),
+    val externalCandidates: List<ExternalCandidate> = emptyList(),
+    val externalBusy: Boolean = false,
+    val externalMessage: String? = null,
     val error: String? = null,
     val userName: String? = null,
     val loggedIn: Boolean = false,
@@ -114,10 +119,71 @@ class MisucViewModel(
     }
 
     fun search(query: String) {
-        _catalog.value = _catalog.value.copy(searchQuery = query)
+        _catalog.value = _catalog.value.copy(
+            searchQuery = query,
+            externalCandidates = emptyList(),
+            externalMessage = null,
+        )
         viewModelScope.launch {
             val hits = if (query.trim().length < 2) SearchHits() else repository.search(query)
             _catalog.value = _catalog.value.copy(searchHits = hits)
+        }
+    }
+
+    fun searchExternal() {
+        val query = _catalog.value.searchQuery.trim()
+        if (query.length < 2) return
+        viewModelScope.launch {
+            _catalog.value = _catalog.value.copy(externalBusy = true, externalMessage = null)
+            val result = repository.externalSearch(query)
+            val problems = result.providerErrors.joinToString("; ") { providerProblem(it) }
+            val message = when {
+                result.candidates.isEmpty() && problems.isNotEmpty() -> "$problems. Других результатов нет"
+                result.candidates.isEmpty() -> "Ничего не нашлось на hitmo.net и tunemir.com"
+                problems.isNotEmpty() ->
+                    "$problems. Показаны результаты с ${result.candidates.first().providerLabel}"
+                else -> null
+            }
+            _catalog.value = _catalog.value.copy(
+                externalBusy = false,
+                externalCandidates = result.candidates,
+                externalMessage = message,
+            )
+        }
+    }
+
+    private fun providerProblem(error: ProviderError): String = when (error.reason) {
+        "blocked" -> "${error.label}: доступ ограничен"
+        "network" -> "${error.label}: нет связи"
+        "unavailable" -> "${error.label}: сайт не отвечает"
+        else -> "${error.label}: ошибка"
+    }
+
+    fun downloadExternal(candidate: ExternalCandidate) {
+        viewModelScope.launch {
+            _catalog.value = _catalog.value.copy(externalBusy = true, externalMessage = null)
+            runCatching { repository.externalDownload(candidate) }
+                .onSuccess { message ->
+                    _catalog.value = _catalog.value.copy(
+                        externalBusy = false,
+                        externalCandidates = emptyList(),
+                        externalMessage = message,
+                    )
+                    search(_catalog.value.searchQuery)
+                    refresh()
+                }
+                .onFailure {
+                    val text = it.message.orEmpty()
+                    val message = when {
+                        text.contains("401") -> "Нужно войти, чтобы скачать трек"
+                        text.contains("403") -> "Скачивание отключено на сервере"
+                        text.contains("422") -> "Не удалось скачать этот трек"
+                        text.contains("Failed to connect") || text.contains("Unable to resolve") ->
+                            "Нет связи с сервером"
+                        else -> text.ifBlank { "Не удалось скачать трек" }
+                    }
+                    _catalog.value = _catalog.value.copy(externalBusy = false, externalMessage = message)
+                }
         }
     }
 
