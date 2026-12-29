@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -26,8 +27,8 @@ fun CoverArt(
     size: Dp = 56.dp,
     radius: Dp = 12.dp,
 ) {
-    val hash = abs(seed.hashCode())
-    val palette = palettes[hash % palettes.size]
+    val hash = remember(seed) { abs(seed.hashCode()) }
+    val palette = remember(hash) { palettes[hash % palettes.size] }
     val shape = if (radius >= size / 2) CircleShape else RoundedCornerShape(radius)
     Box(
         modifier = modifier

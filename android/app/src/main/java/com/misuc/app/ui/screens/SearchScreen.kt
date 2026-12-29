@@ -9,14 +9,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +46,7 @@ fun SearchScreen(
     onExternalSearch: () -> Unit = {},
     onExternalDownload: (ExternalCandidate) -> Unit = {},
 ) {
+    val popular = remember(state.feed) { state.feed?.tracks.orEmpty().take(8) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -73,12 +77,11 @@ fun SearchScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
-                items(state.feed?.tracks.orEmpty().take(8), key = { it.id }) { track ->
-                    val list = state.feed?.tracks.orEmpty()
+                items(popular, key = { it.id }) { track ->
                     TrackRow(
                         track = track,
                         liked = track.id in state.likedIds,
-                        onPlay = { onPlay(list, list.indexOf(track).coerceAtLeast(0)) },
+                        onPlay = { onPlay(popular, popular.indexOf(track).coerceAtLeast(0)) },
                         onLike = { onLike(track) },
                         onArtist = { onArtist(track.artistId) },
                         onMore = { onMore(track) },
@@ -155,6 +158,7 @@ private fun ExternalBlock(
     onExternalSearch: () -> Unit,
     onExternalDownload: (ExternalCandidate) -> Unit,
 ) {
+    val downloading = state.externalDownloadingId
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -166,20 +170,34 @@ private fun ExternalBlock(
             fontSize = 13.sp,
         )
         Spacer(Modifier.height(10.dp))
-        MisucPrimaryButton(
-            text = if (state.externalBusy) "Загрузка..." else "Найти в интернете",
-            onClick = onExternalSearch,
-            enabled = !state.externalBusy,
-        )
+        if (state.externalBusy) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = MisucColors.Teal,
+                    strokeWidth = 2.dp,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("Ищем на YouTube…", color = MisucColors.Muted, fontSize = 13.sp)
+            }
+        } else {
+            MisucPrimaryButton(
+                text = "Найти в интернете",
+                onClick = onExternalSearch,
+                enabled = downloading == null,
+            )
+        }
         state.externalMessage?.let { message ->
             Spacer(Modifier.height(10.dp))
             Text(message, color = MisucColors.Muted, fontSize = 13.sp)
         }
         state.externalCandidates.forEach { candidate ->
+            val isDownloading = downloading == candidate.remoteId
+            val done = candidate.remoteId in state.externalDownloadedIds
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !state.externalBusy) { onExternalDownload(candidate) }
+                    .clickable(enabled = downloading == null && !done) { onExternalDownload(candidate) }
                     .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -193,12 +211,34 @@ private fun ExternalBlock(
                         fontSize = 13.sp,
                     )
                 }
-                Text(
-                    "Скачать",
-                    color = MisucColors.Teal,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                when {
+                    isDownloading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = MisucColors.Teal,
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Скачивается…",
+                            color = MisucColors.Teal,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    done -> Text(
+                        "Добавлено",
+                        color = MisucColors.Gold,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    else -> Text(
+                        "Скачать",
+                        color = MisucColors.Teal,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }

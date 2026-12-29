@@ -67,6 +67,10 @@ fun HomeScreen(
     onAlbum: (String) -> Unit,
 ) {
     val feed = state.feed
+    val tracks = feed?.tracks.orEmpty()
+    val albums = feed?.albums.orEmpty()
+    val artists = feed?.artists.orEmpty()
+    val genres = feed?.genres.orEmpty()
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -100,13 +104,13 @@ fun HomeScreen(
             }
         }
         item { WaveHero(onPlayWave) }
-        if (!feed?.genres.isNullOrEmpty()) {
+        if (genres.isNotEmpty()) {
             item {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(feed?.genres.orEmpty()) { genre ->
+                    items(genres) { genre ->
                         MisucChip(text = genre.name, selected = false, onClick = { onGenre(genre.name) })
                     }
                 }
@@ -118,16 +122,14 @@ fun HomeScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                val albums = feed?.albums.orEmpty()
                 if (albums.isNotEmpty()) {
                     items(albums) { album -> AlbumTile(album) { onAlbum(album.id) } }
                 } else {
-                    items(feed?.tracks.orEmpty().take(8), key = { it.id }) { track ->
-                        val list = feed?.tracks.orEmpty()
+                    items(tracks.take(8), key = { it.id }) { track ->
                         Column(
                             modifier = Modifier
                                 .width(132.dp)
-                                .clickable { onPlay(list, list.indexOf(track).coerceAtLeast(0)) },
+                                .clickable { onPlay(tracks, tracks.indexOf(track).coerceAtLeast(0)) },
                         ) {
                             CoverArt(seed = track.id, size = 132.dp, radius = 18.dp)
                             Text(
@@ -151,16 +153,15 @@ fun HomeScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                items(feed?.artists.orEmpty()) { artist -> ArtistTile(artist) { onArtist(artist.id) } }
+                items(artists) { artist -> ArtistTile(artist) { onArtist(artist.id) } }
             }
         }
         item { SectionTitle("Новые треки") }
-        items(feed?.tracks.orEmpty(), key = { it.id }) { track ->
-            val list = feed?.tracks.orEmpty()
+        items(tracks, key = { it.id }) { track ->
             TrackRow(
                 track = track,
                 liked = track.id in state.likedIds,
-                onPlay = { onPlay(list, list.indexOf(track)) },
+                onPlay = { onPlay(tracks, tracks.indexOf(track)) },
                 onLike = { onLike(track) },
                 onArtist = { onArtist(track.artistId) },
                 onMore = { onMore(track) },

@@ -1,10 +1,14 @@
 package com.misuc.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,8 +71,13 @@ fun MiniPlayer(
             } else {
                 0f
             }
+            val smoothProgress by animateFloatAsState(
+                targetValue = progress,
+                animationSpec = tween(durationMillis = 400, easing = LinearEasing),
+                label = "miniProgress",
+            )
             LinearProgressIndicator(
-                progress = { progress },
+                progress = { smoothProgress },
                 modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = MisucColors.Teal,
                 trackColor = MisucColors.InkElevated,

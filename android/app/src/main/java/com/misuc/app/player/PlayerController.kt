@@ -160,6 +160,7 @@ class PlayerController(context: Context) {
     private fun start(url: String) {
         lastStartedUrl = url
         val track = _state.value.current
+        val artwork = CoverArtwork.png(track?.id ?: url)
         val item = MediaItem.Builder()
             .setUri(url)
             .setMediaMetadata(
@@ -167,6 +168,7 @@ class PlayerController(context: Context) {
                     .setTitle(track?.title ?: "MISUC")
                     .setArtist(track?.artistName ?: "")
                     .setDisplayTitle(track?.title ?: "MISUC")
+                    .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                     .build(),
             )
             .build()

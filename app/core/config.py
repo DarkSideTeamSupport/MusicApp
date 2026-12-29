@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     login_max_failures: int = 2
     login_lock_base_seconds: int = 86_400
 
-    android_version_code: int = 5
-    android_version_name: str = "1.0.4"
+    android_version_code: int = 6
+    android_version_name: str = "1.0.5"
     android_apk_url: str = ""
     android_update_message: str = "Доступна новая версия приложения"
 
@@ -73,6 +73,15 @@ class Settings(BaseSettings):
     external_download_proxy: str = ""
     external_download_timeout_seconds: int = 30
     youtube_download_timeout_seconds: int = 180
+
+    youtube_autosync_enabled: bool = True
+    youtube_autosync_queries: str = (
+        "новинки 2026,хиты 2026,русские хиты 2026,зарубежные хиты 2026,"
+        "лучшие песни 2026,топ песни 2026,популярные песни 2026,новинки музыки 2026"
+    )
+    youtube_autosync_batch: int = 3
+    youtube_autosync_search_limit: int = 20
+    youtube_autosync_interval_minutes: int = 30
     external_download_auto_approve: bool = True
     external_download_user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "

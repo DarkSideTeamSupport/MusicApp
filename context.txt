@@ -115,8 +115,26 @@ track_colikes, idempotency_keys, rate_limits
   Название «Исполнитель - Трек» режется на artist/title, иначе artist = канал.
   Раньше были hitmo/tunemir/drivemusic/mp3xa/muzkit/pixabay — удалены.
   Диагностика: python tools/source_probe.py youtube "запрос" [--download]
+- Фоновая заливка каталога (app/workers/catalog.py: autosync_youtube, cron каждые
+  YOUTUBE_AUTOSYNC_INTERVAL_MINUTES=30 мин, batch=3 трека за запуск, поиск
+  YOUTUBE_AUTOSYNC_SEARCH_LIMIT=20): идёт по YOUTUBE_AUTOSYNC_QUERIES (новинки/хиты
+  2026), пропускает уже скачанное (source=external:youtube + external_id), качает
+  через ExternalDownloadService (R2, approved, метаданные воркером), держит
+  redis-лок youtube:autosync:lock. Управление:
+  GET  /admin/youtube/autosync  — статус (enabled, youtube_tracks, batch, queries)
+  POST /admin/youtube/autosync  — поставить задачу autosync_youtube в очередь ARQ
 - Android: в Поиске при пустом результате кнопка «Найти в интернете» (YouTube),
   список вариантов (артист · YouTube), тап по варианту = скачивание.
+  При поиске — спиннер «Ищем на YouTube…», у выбранного трека — спиннер
+  «Скачивается…», после успеха строка помечается «Добавлено» и список
+  обновляется. Шторка: MediaStyle-плеер (DefaultMediaNotificationProvider,
+  канал misuc_playback, иконка ic_stat_misuc, обложка через
+  MediaMetadata.artworkData — player/CoverArtwork.kt, тап открывает MainActivity).
+  Экран песни: плоский фон Ink (без градиента), кнопки «Открыть артиста» нет
+  (артист открывается тапом по его имени). Производительность: дебаунс поиска
+  250 мс, состояние плеера собирается только в MiniPlayerHost и экране player
+  (не перерисовывает весь NavHost), EqualizerBars рисуется в Canvas (draw-only),
+  прогресс мини-плеера и слайдер сглажены animateFloatAsState, переходы — fade.
   Токены: AuthInterceptor подставляет access, TokenAuthenticator (OkHttp
   authenticator) при 401 дергает POST /auth/refresh и повторяет запрос — без него
   через 15 минут после входа все авторизованные вызовы (внешний поиск, скачивание,
@@ -166,7 +184,7 @@ Access TTL 15 минут, refresh 14 дней.
 - обложка до 5 МБ
 - длительность до 900 секунд
 В production /docs выключен.
-Android-приложение (версия 1.0.4, versionCode 5)
+Android-приложение (версия 1.0.5, versionCode 6)
 ------------------
 Экраны и вкладки:
 - вход / регистрация

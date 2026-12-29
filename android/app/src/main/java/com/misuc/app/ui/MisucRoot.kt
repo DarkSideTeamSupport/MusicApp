@@ -3,9 +3,8 @@ package com.misuc.app.ui
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -40,7 +39,6 @@ import com.misuc.app.ui.theme.MisucColors
 fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
     val nav = rememberNavController()
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
-    val player by viewModel.playerState.collectAsStateWithLifecycle()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val hideChrome = route == "player" || route == "auth" || route == "upload"
@@ -50,13 +48,11 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
         bottomBar = {
             if (!hideChrome) {
                 Column {
-                    MiniPlayer(
-                        state = player,
-                        liked = player.current?.id in catalog.likedIds,
+                    MiniPlayerHost(
+                        viewModel = viewModel,
+                        likedIds = catalog.likedIds,
                         onOpen = { nav.navigate("player") },
-                        onToggle = viewModel::togglePlay,
-                        onLike = { player.current?.let(viewModel::toggleLike) },
-                        onArtist = { player.current?.artistId?.let { nav.navigate("artist/$it") } },
+                        onArtist = { nav.navigate("artist/$it") },
                     )
                     MisucBottomBar(current = selectedTab(route)) { tab ->
                         openTab(nav, tab)
@@ -69,10 +65,10 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
             navController = nav,
             startDestination = TabDest.Wave.route,
             modifier = Modifier.padding(padding),
-            enterTransition = { fadeIn(tween(280)) + slideInHorizontally(tween(320)) { it / 8 } },
-            exitTransition = { fadeOut(tween(220)) + slideOutHorizontally(tween(280)) { -it / 12 } },
-            popEnterTransition = { fadeIn(tween(280)) + slideInHorizontally(tween(320)) { -it / 8 } },
-            popExitTransition = { fadeOut(tween(220)) + slideOutHorizontally(tween(280)) { it / 12 } },
+            enterTransition = { fadeIn(tween(180)) },
+            exitTransition = { fadeOut(tween(160)) },
+            popEnterTransition = { fadeIn(tween(180)) },
+            popExitTransition = { fadeOut(tween(160)) },
         ) {
             composable(TabDest.Wave.route) {
                 HomeScreen(
@@ -159,11 +155,12 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
             }
             composable(
                 route = "player",
-                enterTransition = { slideInVertically(tween(340)) { it } + fadeIn(tween(240)) },
-                exitTransition = { slideOutVertically(tween(300)) { it } + fadeOut(tween(200)) },
-                popEnterTransition = { fadeIn(tween(220)) },
-                popExitTransition = { slideOutVertically(tween(320)) { it } + fadeOut(tween(220)) },
+                enterTransition = { slideInVertically(tween(260)) { it / 3 } + fadeIn(tween(180)) },
+                exitTransition = { slideOutVertically(tween(240)) { it / 3 } + fadeOut(tween(160)) },
+                popEnterTransition = { fadeIn(tween(180)) },
+                popExitTransition = { slideOutVertically(tween(240)) { it / 3 } + fadeOut(tween(160)) },
             ) {
+                val player by viewModel.playerState.collectAsStateWithLifecycle()
                 val track = player.current
                 val albumTitle = catalog.feed?.albums?.firstOrNull { it.id == track?.albumId }?.title
                 NowPlayingScreen(
@@ -239,6 +236,25 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
         )
     }
 }
+
+@Composable
+private fun MiniPlayerHost(
+    viewModel: MisucViewModel,
+    likedIds: Set<String>,
+    onOpen: () -> Unit,
+    onArtist: (String) -> Unit,
+) {
+    val player by viewModel.playerState.collectAsStateWithLifecycle()
+    MiniPlayer(
+        state = player,
+        liked = player.current?.id in likedIds,
+        onOpen = onOpen,
+        onToggle = viewModel::togglePlay,
+        onLike = { player.current?.let(viewModel::toggleLike) },
+        onArtist = { player.current?.artistId?.let(onArtist) },
+    )
+}
+
 
 private fun selectedTab(route: String?): String? {
     return when {

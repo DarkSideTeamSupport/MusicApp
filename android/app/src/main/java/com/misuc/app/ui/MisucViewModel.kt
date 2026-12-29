@@ -16,11 +16,13 @@ import com.misuc.app.data.repo.MusicRepository
 import com.misuc.app.di.AppContainer
 import com.misuc.app.player.PlayerController
 import com.misuc.app.player.PlayerUiState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+private const val SEARCH_DEBOUNCE_MS = 250L
 
 data class CatalogState(
     val loading: Boolean = true,
@@ -31,6 +33,8 @@ data class CatalogState(
     val searchHits: SearchHits = SearchHits(),
     val externalCandidates: List<ExternalCandidate> = emptyList(),
     val externalBusy: Boolean = false,
+    val externalDownloadingId: String? = null,
+    val externalDownloadedIds: Set<String> = emptySet(),
     val externalMessage: String? = null,
     val error: String? = null,
     val userName: String? = null,
@@ -58,11 +62,8 @@ class MisucViewModel(
         ),
     )
     val catalog: StateFlow<CatalogState> = _catalog
-    val playerState: StateFlow<PlayerUiState> = player.state.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        PlayerUiState(),
-    )
+    val playerState: StateFlow<PlayerUiState> = player.state
+    private var searchJob: Job? = null
 
     init {
         player.bindUrlResolver { track ->
@@ -123,10 +124,15 @@ class MisucViewModel(
             searchQuery = query,
             externalCandidates = emptyList(),
             externalMessage = null,
+            externalDownloadedIds = emptySet(),
         )
-        viewModelScope.launch {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
             val hits = if (query.trim().length < 2) SearchHits() else repository.search(query)
-            _catalog.value = _catalog.value.copy(searchHits = hits)
+            if (_catalog.value.searchQuery == query) {
+                _catalog.value = _catalog.value.copy(searchHits = hits)
+            }
         }
     }
 
@@ -178,13 +184,20 @@ class MisucViewModel(
     }
 
     fun downloadExternal(candidate: ExternalCandidate) {
+        if (_catalog.value.externalDownloadingId != null) return
         viewModelScope.launch {
-            _catalog.value = _catalog.value.copy(externalBusy = true, externalMessage = null)
+            _catalog.value = _catalog.value.copy(
+                externalDownloadingId = candidate.remoteId,
+                externalMessage = null,
+            )
             runCatching { repository.externalDownload(candidate) }
                 .onSuccess { message ->
                     _catalog.value = _catalog.value.copy(
-                        externalBusy = false,
-                        externalCandidates = emptyList(),
+                        externalDownloadingId = null,
+                        externalCandidates = _catalog.value.externalCandidates.filterNot {
+                            it.remoteId == candidate.remoteId
+                        },
+                        externalDownloadedIds = _catalog.value.externalDownloadedIds + candidate.remoteId,
                         externalMessage = message,
                     )
                     search(_catalog.value.searchQuery)
@@ -200,7 +213,10 @@ class MisucViewModel(
                             "Нет связи с сервером"
                         else -> text.ifBlank { "Не удалось скачать трек" }
                     }
-                    _catalog.value = _catalog.value.copy(externalBusy = false, externalMessage = message)
+                    _catalog.value = _catalog.value.copy(
+                        externalDownloadingId = null,
+                        externalMessage = message,
+                    )
                 }
         }
     }
