@@ -20,6 +20,8 @@ class SessionStore(private val context: Context) {
 
     suspend fun accessToken(): String? = context.sessionDataStore.data.first()[accessKey]
 
+    suspend fun refreshToken(): String? = context.sessionDataStore.data.first()[refreshKey]
+
     suspend fun saveTokens(access: String, refresh: String) {
         context.sessionDataStore.edit { prefs ->
             prefs[accessKey] = access

@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     login_max_failures: int = 2
     login_lock_base_seconds: int = 86_400
 
-    android_version_code: int = 3
-    android_version_name: str = "1.0.2"
+    android_version_code: int = 4
+    android_version_name: str = "1.0.3"
     android_apk_url: str = ""
     android_update_message: str = "Доступна новая версия приложения"
 
@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     external_download_base_url_muzkit: str = "https://muzkit.net"
     external_download_base_url_pixabay: str = "https://pixabay.com"
     external_download_search_timeout_seconds: int = 20
+    external_download_search_deadline_seconds: float = 8.0
     external_download_proxy: str = ""
     external_download_timeout_seconds: int = 30
     external_download_auto_approve: bool = True

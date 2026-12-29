@@ -4,6 +4,7 @@ import android.content.Context
 import com.misuc.app.BuildConfig
 import com.misuc.app.data.api.AuthInterceptor
 import com.misuc.app.data.api.MisucApi
+import com.misuc.app.data.api.TokenAuthenticator
 import com.misuc.app.data.local.SessionStore
 import com.misuc.app.data.repo.MusicRepository
 import com.misuc.app.player.PlayerController
@@ -22,6 +23,7 @@ class AppContainer(context: Context) {
         .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .addInterceptor(AuthInterceptor(sessionStore))
+        .authenticator(TokenAuthenticator(sessionStore))
         .addInterceptor(
             HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC },
         )

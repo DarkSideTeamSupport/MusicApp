@@ -135,7 +135,15 @@ class MisucViewModel(
         if (query.length < 2) return
         viewModelScope.launch {
             _catalog.value = _catalog.value.copy(externalBusy = true, externalMessage = null)
-            val result = repository.externalSearch(query)
+            val outcome = runCatching { repository.externalSearch(query) }
+            val result = outcome.getOrNull()
+            if (result == null) {
+                _catalog.value = _catalog.value.copy(
+                    externalBusy = false,
+                    externalMessage = searchFailureMessage(outcome.exceptionOrNull()),
+                )
+                return@launch
+            }
             val problems = result.providerErrors.joinToString("; ") { providerProblem(it) }
             val message = when {
                 result.candidates.isEmpty() && problems.isNotEmpty() -> "$problems. Других результатов нет"
@@ -157,6 +165,16 @@ class MisucViewModel(
         "timeout" -> "${error.label}: сайт не ответил вовремя"
         "unavailable" -> "${error.label}: сайт не отвечает"
         else -> "${error.label}: ошибка"
+    }
+
+    private fun searchFailureMessage(error: Throwable?): String {
+        val text = error?.message.orEmpty()
+        return when {
+            text.contains("401") || text.contains("403") -> "Нужно войти в аккаунт"
+            text.contains("Failed to connect") || text.contains("Unable to resolve") ||
+                text.contains("timeout", ignoreCase = true) -> "Нет связи с сервером"
+            else -> "Не удалось выполнить поиск"
+        }
     }
 
     fun downloadExternal(candidate: ExternalCandidate) {

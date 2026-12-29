@@ -140,7 +140,7 @@ async def test_search_merges_results_from_all_providers(monkeypatch: pytest.Monk
 
 
 @pytest.mark.asyncio
-async def test_search_respects_limit_across_providers(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_search_interleaves_providers_and_respects_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     def build(provider: str, remote_id: str) -> RemoteTrack:
         return RemoteTrack(
             provider=provider,
@@ -152,15 +152,43 @@ async def test_search_respects_limit_across_providers(monkeypatch: pytest.Monkey
 
     sources = {
         "hitmo": FakeSource([build("hitmo", "1"), build("hitmo", "2")]),
-        "tunemir": FakeSource([build("tunemir", "3")]),
+        "tunemir": FakeSource([build("tunemir", "3"), build("tunemir", "4")]),
     }
     monkeypatch.setattr(external_module, "external_provider_names", lambda settings: ["hitmo", "tunemir"])
     monkeypatch.setattr(
         external_module, "get_external_source", lambda settings, provider: sources[provider]
     )
     service = ExternalDownloadService(None, None, get_settings(), None)  # type: ignore[arg-type]
-    items, errors = await service.search("трек", 2)
-    assert [item.remote_id for item in items] == ["1", "2"]
+    items, errors = await service.search("трек", 3)
+    assert [item.remote_id for item in items] == ["1", "3", "2"]
+    assert errors == []
+
+
+@pytest.mark.asyncio
+async def test_search_skips_provider_over_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    class SlowSource(FakeSource):
+        async def search(self, query: str, limit: int) -> list[RemoteTrack]:
+            await asyncio.sleep(2)
+            return []
+
+    fast = RemoteTrack(
+        provider="tunemir",
+        remote_id="1491-platina",
+        title="Басок",
+        artist="Платина",
+        source_url="https://tunemir.com/track/1491-platina/",
+    )
+    sources = {"tunemir": FakeSource([fast]), "hitmo": SlowSource([])}
+    settings = get_settings().model_copy(
+        update={"external_download_search_deadline_seconds": 0.2}
+    )
+    monkeypatch.setattr(external_module, "external_provider_names", lambda settings: ["tunemir", "hitmo"])
+    monkeypatch.setattr(
+        external_module, "get_external_source", lambda settings, provider: sources[provider]
+    )
+    service = ExternalDownloadService(None, None, settings, None)  # type: ignore[arg-type]
+    items, errors = await service.search("платина басок", 5)
+    assert [item.remote_id for item in items] == ["1491-platina"]
     assert errors == []
 
 

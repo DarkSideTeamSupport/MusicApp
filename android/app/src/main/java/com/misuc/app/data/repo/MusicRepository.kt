@@ -56,13 +56,13 @@ class MusicRepository(
         )
     }.getOrElse { DemoCatalog.search(query) }
 
-    suspend fun externalSearch(query: String): ExternalSearchResult = runCatching {
+    suspend fun externalSearch(query: String): ExternalSearchResult {
         val dto = api.externalSearch(query)
-        ExternalSearchResult(
+        return ExternalSearchResult(
             candidates = dto.items.map { it.toModel() },
             providerErrors = dto.providerErrors.map { ProviderError(it.provider, it.reason) },
         )
-    }.getOrElse { ExternalSearchResult() }
+    }
 
     suspend fun externalDownload(candidate: ExternalCandidate): String {
         if (!isLoggedIn()) error("Нужно войти, чтобы скачать трек")

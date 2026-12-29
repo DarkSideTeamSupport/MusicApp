@@ -95,8 +95,12 @@ tunemir,drivemusic,mp3xa,muzkit,pixabay,hitmo):
   авторизованных; результаты всех источников объединяются (provider в каждом
   item, limit — на всю выдачу) плюс provider_errors
   [{provider, reason: blocked|unavailable|network|timeout|error}] по упавшим
-  источникам. На провайдера таймаут EXTERNAL_DOWNLOAD_SEARCH_TIMEOUT_SECONDS
-  (20 с), если по фразе пусто — параллельный повтор по двум самым длинным словам.
+  источникам. Общий дедлайн EXTERNAL_DOWNLOAD_SEARCH_DEADLINE_SECONDS (8 с): что не
+  успело — отбрасывается, чтобы поиск не ждал самый медленный сайт; выдача
+  источников чередуется (1-й из каждого, потом 2-й из каждого), поэтому limit не
+  съедается одним провайдером. На провайдера таймаут
+  EXTERNAL_DOWNLOAD_SEARCH_TIMEOUT_SECONDS (20 с), если по фразе пусто —
+  параллельный повтор по двум самым длинным словам.
   EXTERNAL_DOWNLOAD_PROXY (http://user:pass@host:port) — общий прокси для всех
   внешних источников: часть сайтов блокирует IP зарубежных VPS (mp3xa.me, hitmo)
 - POST /search/external/download — {provider, remote_id, title, artist}:
@@ -118,7 +122,12 @@ tunemir,drivemusic,mp3xa,muzkit,pixabay,hitmo):
   python tools/source_probe.py <provider|all> "запрос" [--download],
   для hitmo также python tools/hitmo_probe.py "URL" --search
 - Android: в Поиске при пустом результате кнопка «Найти в интернете»,
-  список вариантов (артист · источник), тап по варианту = скачивание
+  список вариантов (артист · источник), тап по варианту = скачивание.
+  Токены: AuthInterceptor подставляет access, TokenAuthenticator (OkHttp
+  authenticator) при 401 дергает POST /auth/refresh и повторяет запрос — без него
+  через 15 минут после входа все авторизованные вызовы (внешний поиск, скачивание,
+  лайки) падали с 401 и приложение показывало «ничего не нашлось». На проде
+  JWT_ACCESS_TTL_SECONDS=43200, чтобы старые сборки жили дольше между логинами
 API
 ---
 Публичное / пользовательское:
@@ -163,7 +172,7 @@ Access TTL 15 минут, refresh 14 дней.
 - обложка до 5 МБ
 - длительность до 900 секунд
 В production /docs выключен.
-Android-приложение
+Android-приложение (версия 1.0.3, versionCode 4)
 ------------------
 Экраны и вкладки:
 - вход / регистрация

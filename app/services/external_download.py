@@ -50,32 +50,27 @@ class ExternalDownloadService:
         if len(cleaned) < 2:
             raise ValidationAppError("Query is too short")
         providers = external_provider_names(self._settings)
-        outcomes = await asyncio.gather(
-            *(self._search_provider(provider, cleaned, limit) for provider in providers)
-        )
-        items: list[ExternalCandidate] = []
+        deadline = self._settings.external_download_search_deadline_seconds
+        tasks = {
+            provider: asyncio.create_task(self._search_provider(provider, cleaned, limit))
+            for provider in providers
+        }
+        _, pending = await asyncio.wait(tasks.values(), timeout=deadline)
+        for task in pending:
+            task.cancel()
         errors: list[ProviderError] = []
-        seen: set[tuple[str, str]] = set()
-        for provider, (remotes, reason) in zip(providers, outcomes):
+        queues: list[list[RemoteTrack]] = []
+        for provider in providers:
+            task = tasks[provider]
+            if task in pending:
+                continue
+            remotes, reason = task.result()
             if reason is not None:
                 errors.append(ProviderError(provider=provider, reason=reason))
                 continue
-            for item in remotes:
-                key = (item.provider, item.remote_id)
-                if key in seen:
-                    continue
-                seen.add(key)
-                items.append(
-                    ExternalCandidate(
-                        provider=item.provider,
-                        remote_id=item.remote_id,
-                        title=item.title,
-                        artist=item.artist,
-                        duration_sec=item.duration_sec,
-                        album=item.album,
-                    )
-                )
-        return items[:limit], errors
+            if remotes:
+                queues.append(list(remotes))
+        return _interleave(queues, limit), errors
 
     async def _search_provider(
         self, provider: str, query: str, limit: int
@@ -193,6 +188,40 @@ class ExternalDownloadService:
     @staticmethod
     def _source_tag(provider: str) -> str:
         return f"external:{provider}"[:32]
+
+
+def _interleave(queues: list[list[RemoteTrack]], limit: int) -> list[ExternalCandidate]:
+    """Чередует выдачу источников: 1-й из каждого, потом 2-й из каждого и т.д."""
+    items: list[ExternalCandidate] = []
+    seen: set[tuple[str, str]] = set()
+    position = 0
+    while len(items) < limit:
+        added = False
+        for queue in queues:
+            if position >= len(queue):
+                continue
+            added = True
+            remote = queue[position]
+            key = (remote.provider, remote.remote_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append(
+                ExternalCandidate(
+                    provider=remote.provider,
+                    remote_id=remote.remote_id,
+                    title=remote.title,
+                    artist=remote.artist,
+                    duration_sec=remote.duration_sec,
+                    album=remote.album,
+                )
+            )
+            if len(items) >= limit:
+                break
+        if not added:
+            break
+        position += 1
+    return items
 
 
 def _error_reason(exc: Exception) -> str:
