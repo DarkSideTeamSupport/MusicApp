@@ -29,6 +29,7 @@ tests/               pytest бэкенда
 tools/import_folder.py  bulk-загрузка локальной папки (mp3/flac + обложки)
                      через публичный API: init -> PUT -> complete
 tools/hitmo_probe.py диагностика парсера hitmo на живой странице
+tools/source_probe.py диагностика любого внешнего источника (поиск/resolve/скачивание)
 docker-compose.yml   локальный стек: Postgres, Redis, MinIO, API, worker
 docker-compose.prod.yml  прод: Postgres, Redis, API, worker (без MinIO)
 Dockerfile           образ API/worker, Python 3.12 + ffmpeg
@@ -88,22 +89,34 @@ track_colikes, idempotency_keys, rate_limits
 иначе 403. Android берёт ключ из BuildConfig.STREAM_ACCESS_KEY
 (пусто = без ключа).
 
-Внешний поиск и скачивание (EXTERNAL_DOWNLOAD_PROVIDERS, по умолчанию hitmo,tunemir):
-- GET /search/external?q= — поиск по провайдерам по очереди, только для
-  авторизованных; берётся первый провайдер, у которого есть результаты,
-  и возвращаются все его варианты (provider в каждом item) плюс
-  provider_errors [{provider, reason: blocked|unavailable|network|error}]
-  по упавшим источникам
+Внешний поиск и скачивание (EXTERNAL_DOWNLOAD_PROVIDERS, по умолчанию
+tunemir,drivemusic,mp3xa,muzkit,pixabay,hitmo):
+- GET /search/external?q= — поиск по всем провайдерам параллельно, только для
+  авторизованных; результаты всех источников объединяются (provider в каждом
+  item, limit — на всю выдачу) плюс provider_errors
+  [{provider, reason: blocked|unavailable|network|timeout|error}] по упавшим
+  источникам. На провайдера таймаут EXTERNAL_DOWNLOAD_SEARCH_TIMEOUT_SECONDS
+  (20 с), если по фразе пусто — параллельный повтор по двум самым длинным словам.
+  EXTERNAL_DOWNLOAD_PROXY (http://user:pass@host:port) — общий прокси для всех
+  внешних источников: часть сайтов блокирует IP зарубежных VPS (mp3xa.me, hitmo)
 - POST /search/external/download — {provider, remote_id, title, artist}:
   качает аудио в R2, создаёт трек (source=external:<provider>,
   external_id=remote_id, статус approved при EXTERNAL_DOWNLOAD_AUTO_APPROVE),
   чистит кэш поиска
-- провайдеры: app/services/sources/hitmo.py (JSON-скрипты + окна вокруг
-  __adv_download), app/services/sources/tunemir.py (блоки .js-trc:
-  data-src/data-dl/data-title/data-subtitle/data-time; поиск —
-  POST /index.php?do=search, при пустом результате по фразе ищет по
-  самому длинному слову). hitmo с российских IP требует отключить VPN,
-  иначе 403 — проверить: python tools/hitmo_probe.py "URL" --search
+- провайдеры: app/services/sources/hitmo.py (JSON-скрипты + окно вокруг
+  __adv_download), tunemir.py (блоки .js-trc: data-src/data-dl/data-title/
+  data-subtitle/data-time), drivemusic.py (drivemusic.club, .music-popular__item,
+  подписанный data-url на cdn*.drivemusic.club, remote_id = <раздел>/<id>-<slug>),
+  mp3xa.py (mp3xa.me, .plyr-item: data-id, .name, .song_name, .duration,
+  a.play[data-url] на cdn.mp3xa.me, mime из URL не выводится — всегда audio/mpeg),
+  muzkit.py (muzkit.net, .muzv-item: data-track/data-title/data-artist +
+  .muzv-time, файлы на /uploads/music/...), pixabay.py (pixabay.com/music,
+  __BOOTSTRAP_URL__ JSON: page.results[].sources.src на cdn.pixabay.com,
+  запасной путь — JSON-LD MusicRecording, нужен Accept-Encoding без br).
+  Общая обвязка источников — app/services/sources/web.py
+- hitmo с российских IP требует отключить VPN, иначе 403. Диагностика:
+  python tools/source_probe.py <provider|all> "запрос" [--download],
+  для hitmo также python tools/hitmo_probe.py "URL" --search
 - Android: в Поиске при пустом результате кнопка «Найти в интернете»,
   список вариантов (артист · источник), тап по варианту = скачивание
 API
@@ -120,9 +133,9 @@ GET  /artists, /artists/{id}
 GET  /albums, /albums/{id}
 GET  /genres
 GET  /search?q=&type=&limit=
-GET  /search/external?q=&limit=   поиск на music.hitmo.net (нужен вход)
-POST /search/external/download   {remote_id,title,artist} -> качает файл в R2,
-                                 создаёт трек (source=external:hitmo) и чистит
+GET  /search/external?q=&limit=   поиск по всем внешним источникам (нужен вход)
+POST /search/external/download   {provider,remote_id,title,artist} -> качает файл в R2,
+                                 создаёт трек (source=external:<provider>) и чистит
                                  кэш поиска, чтобы трек сразу находился
 GET  /recommendations
 POST /tracks/{id}/like

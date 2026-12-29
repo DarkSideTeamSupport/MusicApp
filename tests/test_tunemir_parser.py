@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from app.core.config import get_settings
@@ -111,7 +113,7 @@ async def test_search_falls_back_to_second_provider(monkeypatch: pytest.MonkeyPa
 
 
 @pytest.mark.asyncio
-async def test_search_stops_at_first_provider_with_results(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_search_merges_results_from_all_providers(monkeypatch: pytest.MonkeyPatch) -> None:
     hitmo_item = RemoteTrack(
         provider="hitmo",
         remote_id="4326884",
@@ -119,15 +121,93 @@ async def test_search_stops_at_first_provider_with_results(monkeypatch: pytest.M
         artist="Виктор Цой",
         source_url="https://music.hitmo.net/tracks/4326884",
     )
-    sources = {"hitmo": FakeSource([hitmo_item]), "tunemir": FakeSource([])}
-    monkeypatch.setattr(external_module, "external_provider_names", lambda settings: ["hitmo", "tunemir"])
+    tunemir_item = RemoteTrack(
+        provider="tunemir",
+        remote_id="1491-platina",
+        title="Басок",
+        artist="Платина",
+        source_url="https://tunemir.com/track/1491-platina/",
+    )
+    sources = {"hitmo": FakeSource([hitmo_item]), "tunemir": FakeSource([tunemir_item])}
+    monkeypatch.setattr(external_module, "external_provider_names", lambda settings: ["tunemir", "hitmo"])
     monkeypatch.setattr(
         external_module, "get_external_source", lambda settings, provider: sources[provider]
     )
     service = ExternalDownloadService(None, None, get_settings(), None)  # type: ignore[arg-type]
     items, errors = await service.search("группа крови", 5)
-    assert [item.provider for item in items] == ["hitmo"]
+    assert [item.provider for item in items] == ["tunemir", "hitmo"]
     assert errors == []
+
+
+@pytest.mark.asyncio
+async def test_search_respects_limit_across_providers(monkeypatch: pytest.MonkeyPatch) -> None:
+    def build(provider: str, remote_id: str) -> RemoteTrack:
+        return RemoteTrack(
+            provider=provider,
+            remote_id=remote_id,
+            title="Трек",
+            artist="Артист",
+            source_url=f"https://example.com/{remote_id}",
+        )
+
+    sources = {
+        "hitmo": FakeSource([build("hitmo", "1"), build("hitmo", "2")]),
+        "tunemir": FakeSource([build("tunemir", "3")]),
+    }
+    monkeypatch.setattr(external_module, "external_provider_names", lambda settings: ["hitmo", "tunemir"])
+    monkeypatch.setattr(
+        external_module, "get_external_source", lambda settings, provider: sources[provider]
+    )
+    service = ExternalDownloadService(None, None, get_settings(), None)  # type: ignore[arg-type]
+    items, errors = await service.search("трек", 2)
+    assert [item.remote_id for item in items] == ["1", "2"]
+    assert errors == []
+
+
+@pytest.mark.asyncio
+async def test_search_retries_with_single_word(monkeypatch: pytest.MonkeyPatch) -> None:
+    class QuerySource(FakeSource):
+        def __init__(self, answers: dict[str, list[RemoteTrack]]) -> None:
+            super().__init__([])
+            self._answers = answers
+
+        async def search(self, query: str, limit: int) -> list[RemoteTrack]:
+            return self._answers.get(query, [])[:limit]
+
+    item = RemoteTrack(
+        provider="drivemusic",
+        remote_id="shanson/1-track",
+        title="Трек",
+        artist="Артист",
+        source_url="https://drivemusic.club/shanson/1-track.html",
+    )
+    sources = {"drivemusic": QuerySource({"ангел": [item]})}
+    monkeypatch.setattr(external_module, "external_provider_names", lambda settings: ["drivemusic"])
+    monkeypatch.setattr(
+        external_module, "get_external_source", lambda settings, provider: sources[provider]
+    )
+    service = ExternalDownloadService(None, None, get_settings(), None)  # type: ignore[arg-type]
+    items, errors = await service.search("мияги ангел", 5)
+    assert [item.remote_id for item in items] == ["shanson/1-track"]
+    assert errors == []
+
+
+@pytest.mark.asyncio
+async def test_search_reports_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    class SlowSource(FakeSource):
+        async def search(self, query: str, limit: int) -> list[RemoteTrack]:
+            await asyncio.sleep(1)
+            return []
+
+    settings = get_settings().model_copy(update={"external_download_search_timeout_seconds": 0})
+    monkeypatch.setattr(external_module, "external_provider_names", lambda settings: ["muzkit"])
+    monkeypatch.setattr(
+        external_module, "get_external_source", lambda settings, provider: SlowSource([])
+    )
+    service = ExternalDownloadService(None, None, settings, None)  # type: ignore[arg-type]
+    items, errors = await service.search("трек", 5)
+    assert items == []
+    assert [(error.provider, error.reason) for error in errors] == [("muzkit", "timeout")]
 
 
 @pytest.mark.asyncio

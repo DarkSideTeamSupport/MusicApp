@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +20,7 @@ from app.schemas.external_download import (
 )
 from app.services.catalog_write import CatalogWriteService
 from app.services.sources.licensing import media_block_reason
+from app.services.sources.protocol import RemoteTrack, TrackSource
 from app.services.sources.registry import external_provider_names, get_external_source
 from app.storage.keys import track_object_key
 from app.storage.mime import audio_ext, detect_audio_mime
@@ -46,15 +49,23 @@ class ExternalDownloadService:
         cleaned = " ".join(query.strip().split())
         if len(cleaned) < 2:
             raise ValidationAppError("Query is too short")
+        providers = external_provider_names(self._settings)
+        outcomes = await asyncio.gather(
+            *(self._search_provider(provider, cleaned, limit) for provider in providers)
+        )
+        items: list[ExternalCandidate] = []
         errors: list[ProviderError] = []
-        for provider in external_provider_names(self._settings):
-            try:
-                remotes = await get_external_source(self._settings, provider).search(cleaned, limit)
-            except Exception as exc:  # noqa: BLE001 - один источник не должен ломать поиск
-                errors.append(ProviderError(provider=provider, reason=_error_reason(exc)))
+        seen: set[tuple[str, str]] = set()
+        for provider, (remotes, reason) in zip(providers, outcomes):
+            if reason is not None:
+                errors.append(ProviderError(provider=provider, reason=reason))
                 continue
-            if remotes:
-                return [
+            for item in remotes:
+                key = (item.provider, item.remote_id)
+                if key in seen:
+                    continue
+                seen.add(key)
+                items.append(
                     ExternalCandidate(
                         provider=item.provider,
                         remote_id=item.remote_id,
@@ -63,9 +74,37 @@ class ExternalDownloadService:
                         duration_sec=item.duration_sec,
                         album=item.album,
                     )
-                    for item in remotes
-                ], errors
-        return [], errors
+                )
+        return items[:limit], errors
+
+    async def _search_provider(
+        self, provider: str, query: str, limit: int
+    ) -> tuple[list[RemoteTrack], str | None]:
+        timeout = self._settings.external_download_search_timeout_seconds
+        try:
+            source = get_external_source(self._settings, provider)
+            remotes = await asyncio.wait_for(self._search_queries(source, query, limit), timeout=timeout)
+        except Exception as exc:  # noqa: BLE001 - один источник не должен ломать поиск
+            return [], _error_reason(exc)
+        return remotes, None
+
+    @staticmethod
+    async def _search_queries(source: TrackSource, query: str, limit: int) -> list[RemoteTrack]:
+        remotes = await source.search(query, limit)
+        if remotes or " " not in query:
+            return remotes
+        words = sorted({word for word in query.split() if len(word) >= 2}, key=len, reverse=True)[:2]
+        if not words:
+            return []
+        attempts = await asyncio.gather(
+            *(source.search(word, limit) for word in words), return_exceptions=True
+        )
+        for attempt in attempts:
+            if isinstance(attempt, Exception):
+                continue
+            if attempt:
+                return attempt
+        return []
 
     async def download(self, user: User, payload: ExternalDownloadRequest) -> ExternalDownloadResult:
         provider = payload.provider or external_provider_names(self._settings)[0]
@@ -157,6 +196,8 @@ class ExternalDownloadService:
 
 
 def _error_reason(exc: Exception) -> str:
+    if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
+        return "timeout"
     if isinstance(exc, ValidationAppError):
         status = exc.details.get("status")
         if status in {401, 403, 451}:

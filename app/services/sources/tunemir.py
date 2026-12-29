@@ -73,6 +73,7 @@ class TunemirSource:
     def __init__(self, settings: Settings, client: httpx.AsyncClient | None = None) -> None:
         self._settings = settings
         self._base = settings.external_download_base_url_tunemir.rstrip("/")
+        self._proxy = settings.external_download_proxy.strip() or None
         self._client = client
 
     def _headers(self) -> dict[str, str]:
@@ -91,7 +92,9 @@ class TunemirSource:
         params: dict[str, str] | None = None,
     ) -> str:
         timeout = self._settings.external_download_timeout_seconds
-        client = self._client or httpx.AsyncClient(timeout=timeout, follow_redirects=True)
+        client = self._client or httpx.AsyncClient(
+            timeout=timeout, follow_redirects=True, proxy=self._proxy
+        )
         try:
             response = await client.request(
                 method, url, data=data, params=params, headers=self._headers(), timeout=timeout
@@ -121,14 +124,7 @@ class TunemirSource:
 
     async def search(self, query: str, limit: int) -> list[RemoteTrack]:
         cleaned = " ".join(query.split())[:120]
-        items = await self._search_word(cleaned)
-        if not items and " " in cleaned:
-            words = sorted(cleaned.split(), key=len, reverse=True)
-            for word in words[:2]:
-                items = await self._search_word(word)
-                if items:
-                    break
-        return items[:limit]
+        return (await self._search_word(cleaned))[:limit]
 
     async def resolve(self, remote_id: str) -> RemoteTrack | None:
         slug = remote_id.strip("/")
@@ -141,7 +137,9 @@ class TunemirSource:
 
     async def download(self, remote: RemoteTrack, max_bytes: int) -> bytes:
         timeout = self._settings.external_download_timeout_seconds
-        client = self._client or httpx.AsyncClient(timeout=timeout, follow_redirects=True)
+        client = self._client or httpx.AsyncClient(
+            timeout=timeout, follow_redirects=True, proxy=self._proxy
+        )
         try:
             async with client.stream("GET", remote.source_url, headers=self._headers()) as response:
                 response.raise_for_status()

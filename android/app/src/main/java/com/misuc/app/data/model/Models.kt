@@ -56,6 +56,10 @@ data class ExternalCandidate(
 fun providerLabel(provider: String): String = when (provider) {
     "hitmo" -> "hitmo.net"
     "tunemir" -> "tunemir.com"
+    "drivemusic" -> "drivemusic.club"
+    "mp3xa" -> "mp3xa.me"
+    "muzkit" -> "muzkit.net"
+    "pixabay" -> "pixabay.com"
     else -> provider
 }
 

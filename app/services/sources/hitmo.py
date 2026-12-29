@@ -239,6 +239,7 @@ class HitmoSource:
     def __init__(self, settings: Settings, client: httpx.AsyncClient | None = None) -> None:
         self._settings = settings
         self._base = settings.external_download_base_url.rstrip("/")
+        self._proxy = settings.external_download_proxy.strip() or None
         self._client = client
 
     def _headers(self) -> dict[str, str]:
@@ -254,7 +255,9 @@ class HitmoSource:
         if self._client is not None:
             response = await self._client.get(url, headers=self._headers(), timeout=timeout)
         else:
-            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            async with httpx.AsyncClient(
+                timeout=timeout, follow_redirects=True, proxy=self._proxy
+            ) as client:
                 response = await client.get(url, headers=self._headers())
         text = response.text
         if DOWNLOAD_BUTTON not in text and TRACK_HREF_RE.search(text) is None:
@@ -274,7 +277,9 @@ class HitmoSource:
 
     async def download(self, remote: RemoteTrack, max_bytes: int) -> bytes:
         timeout = self._settings.external_download_timeout_seconds
-        client = self._client or httpx.AsyncClient(timeout=timeout, follow_redirects=True)
+        client = self._client or httpx.AsyncClient(
+            timeout=timeout, follow_redirects=True, proxy=self._proxy
+        )
         try:
             async with client.stream("GET", remote.source_url, headers=self._headers()) as response:
                 response.raise_for_status()

@@ -139,9 +139,8 @@ class MisucViewModel(
             val problems = result.providerErrors.joinToString("; ") { providerProblem(it) }
             val message = when {
                 result.candidates.isEmpty() && problems.isNotEmpty() -> "$problems. Других результатов нет"
-                result.candidates.isEmpty() -> "Ничего не нашлось на hitmo.net и tunemir.com"
-                problems.isNotEmpty() ->
-                    "$problems. Показаны результаты с ${result.candidates.first().providerLabel}"
+                result.candidates.isEmpty() -> "Ничего не нашлось ни на одном из сайтов-источников"
+                problems.isNotEmpty() -> "$problems. Показаны результаты из доступных источников"
                 else -> null
             }
             _catalog.value = _catalog.value.copy(
@@ -155,6 +154,7 @@ class MisucViewModel(
     private fun providerProblem(error: ProviderError): String = when (error.reason) {
         "blocked" -> "${error.label}: доступ ограничен"
         "network" -> "${error.label}: нет связи"
+        "timeout" -> "${error.label}: сайт не ответил вовремя"
         "unavailable" -> "${error.label}: сайт не отвечает"
         else -> "${error.label}: ошибка"
     }
