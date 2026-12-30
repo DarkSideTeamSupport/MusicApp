@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -51,12 +52,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.misuc.app.data.model.Album
+import com.misuc.app.data.model.Artist
 import com.misuc.app.data.model.ImportJobUi
 import com.misuc.app.data.model.Playlist
 import com.misuc.app.data.model.Track
@@ -71,11 +74,14 @@ import com.misuc.app.ui.theme.MisucColors
 fun CollectionScreen(
     state: CatalogState,
     onLikes: () -> Unit,
+    onDislikes: () -> Unit,
     onPlayWave: () -> Unit,
     onPlay: (List<Track>, Int) -> Unit,
     onLike: (Track) -> Unit,
     onMore: (Track) -> Unit,
+    onDownload: (Track) -> Unit,
     onArtist: (String) -> Unit,
+    onAlbum: (String) -> Unit,
     onSearch: () -> Unit,
     onAuth: () -> Unit,
     onUpload: () -> Unit,
@@ -88,8 +94,25 @@ fun CollectionScreen(
     onPlayPlaylist: (Playlist) -> Unit = {},
 ) {
     val tracks = state.feed?.tracks.orEmpty()
+    val albums = state.feed?.albums.orEmpty()
+    val likedPreview = state.likedTracks.take(3)
+    val favoriteArtists = remember(state.likedTracks, state.feed?.artists) {
+        val fromLikes = state.likedTracks
+            .groupBy { it.artistId to it.artistName }
+            .entries
+            .sortedByDescending { it.value.size }
+            .map { (key, list) -> Artist(key.first, key.second) to list.size }
+        if (fromLikes.isNotEmpty()) fromLikes.take(8)
+        else state.feed?.artists.orEmpty().take(8).map { it to 0 }
+    }
+    val downloadedTracks = remember(tracks, state.likedTracks, state.downloadedIds) {
+        (state.likedTracks + tracks).distinctBy { it.id }.filter { it.id in state.downloadedIds }
+    }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var awaitingCreate by remember { mutableStateOf(false) }
+    var showPlaylists by remember { mutableStateOf(false) }
+    var showAlbums by remember { mutableStateOf(false) }
+    var showDownloaded by remember { mutableStateOf(false) }
     val titleFocus = remember { FocusRequester() }
 
     LaunchedEffect(showCreatePlaylist) {
@@ -105,7 +128,7 @@ fun CollectionScreen(
         }
     }
 
-    fun playMyMusic() {
+    fun playCollectionWave() {
         when {
             state.likedTracks.isNotEmpty() -> onPlay(state.likedTracks, 0)
             tracks.isNotEmpty() -> onPlay(tracks, 0)
@@ -131,120 +154,252 @@ fun CollectionScreen(
                     fontSize = 30.sp,
                     modifier = Modifier.padding(start = 8.dp).weight(1f),
                 )
-                IconButton(onClick = onSearch) {
-                    Icon(Icons.Filled.Search, contentDescription = "Поиск", tint = MisucColors.Text)
-                }
                 IconButton(onClick = onAuth) {
                     Icon(Icons.Filled.Person, contentDescription = "Профиль", tint = MisucColors.Text)
                 }
+                IconButton(onClick = onSearch) {
+                    Icon(Icons.Filled.Search, contentDescription = "Поиск", tint = MisucColors.Text)
+                }
             }
         }
         item {
-            MyMusicHero(
-                likedCount = state.likedTracks.size,
-                playlistCount = state.playlists.size,
-                onPlay = { playMyMusic() },
+            CollectionWaveBanner(onPlay = { playCollectionWave() })
+        }
+        item {
+            LikesHeader(
+                count = state.likedTracks.size,
+                onClick = onLikes,
+            )
+        }
+        items(likedPreview, key = { "like-${it.id}" }) { track ->
+            TrackRow(
+                track = track,
+                liked = true,
+                showLike = false,
+                downloaded = track.id in state.downloadedIds,
+                downloading = track.id in state.downloadingIds,
+                onPlay = { onPlay(state.likedTracks, state.likedTracks.indexOf(track).coerceAtLeast(0)) },
+                onLike = { onLike(track) },
+                onArtist = { onArtist(track.artistId) },
+                onMore = { onMore(track) },
+                onDownload = { onDownload(track) },
             )
         }
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Плейлисты", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-                Text(
-                    "${state.playlists.size}",
-                    color = MisucColors.Muted,
-                    fontSize = 13.sp,
-                )
-            }
+            YearRecapRow(
+                onClick = {
+                    val queue = state.likedTracks.ifEmpty { tracks }
+                    if (queue.isNotEmpty()) onPlay(queue, 0)
+                },
+            )
         }
-        item {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(key = "create") {
-                    CreatePlaylistTile(
-                        active = showCreatePlaylist,
-                        onClick = { showCreatePlaylist = !showCreatePlaylist },
+        if (favoriteArtists.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { favoriteArtists.firstOrNull()?.first?.id?.let(onArtist) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Любимые исполнители",
+                        color = MisucColors.Text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 22.sp,
+                        modifier = Modifier.weight(1f),
                     )
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MisucColors.Muted)
                 }
-                items(state.playlists, key = { it.id }) { playlist ->
-                    Column(
-                        modifier = Modifier.width(132.dp).clickable { onPlayPlaylist(playlist) },
-                    ) {
-                        CoverArt(seed = playlist.id, size = 132.dp, radius = 18.dp)
-                        Text(
-                            playlist.title,
-                            color = MisucColors.Text,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 8.dp),
+            }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    items(favoriteArtists, key = { it.first.id }) { (artist, count) ->
+                        FavoriteArtistTile(
+                            artist = artist,
+                            rank = favoriteArtists.indexOfFirst { it.first.id == artist.id } + 1,
+                            subtitle = if (count > 0) "$count треков" else "артист",
+                            onClick = { onArtist(artist.id) },
                         )
-                        Text("${playlist.trackCount} треков", color = MisucColors.Muted, fontSize = 12.sp)
                     }
                 }
             }
         }
-        if (showCreatePlaylist) {
+        item {
+            Text(
+                "Ещё у вас в Коллекции",
+                color = MisucColors.Text,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+            )
+        }
+        item {
+            Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    CollectionTile(
+                        title = "Плейлисты",
+                        subtitle = playlistSubtitle(state.playlists),
+                        seed = state.playlists.firstOrNull()?.id ?: "playlists",
+                        modifier = Modifier.weight(1f),
+                        onClick = { showPlaylists = !showPlaylists },
+                    )
+                    CollectionTile(
+                        title = "Альбомы",
+                        subtitle = albums.firstOrNull()?.title ?: "Пока пусто",
+                        seed = albums.firstOrNull()?.id ?: "albums",
+                        modifier = Modifier.weight(1f),
+                        onClick = { showAlbums = !showAlbums },
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    CollectionTile(
+                        title = "Скачанное",
+                        subtitle = if (downloadedTracks.isEmpty()) "Пока пусто" else "${downloadedTracks.size} треков",
+                        seed = downloadedTracks.firstOrNull()?.id ?: "downloads",
+                        modifier = Modifier.weight(1f),
+                        onClick = { showDownloaded = !showDownloaded },
+                    )
+                    CollectionTile(
+                        title = "Моя волна",
+                        subtitle = "по коллекции",
+                        seed = "collection-wave",
+                        modifier = Modifier.weight(1f),
+                        onClick = { playCollectionWave() },
+                    )
+                }
+            }
+        }
+        if (showPlaylists) {
             item {
-                CreatePlaylistCard(
-                    title = state.collectionPlaylistTitle,
-                    busy = state.playlistBusy,
-                    loggedIn = state.loggedIn,
-                    message = state.playlistMessage,
-                    focusRequester = titleFocus,
-                    onTitle = onPlaylistTitle,
-                    onCreate = {
-                        awaitingCreate = true
-                        onCreatePlaylist()
-                    },
-                    onAuth = onAuth,
-                    onClose = {
-                        showCreatePlaylist = false
-                        awaitingCreate = false
-                    },
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Плейлисты", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        if (showCreatePlaylist) "Закрыть" else "Создать",
+                        color = MisucColors.Gold,
+                        modifier = Modifier.clickable { showCreatePlaylist = !showCreatePlaylist },
+                    )
+                }
+            }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "create") {
+                        CreatePlaylistTile(
+                            active = showCreatePlaylist,
+                            onClick = { showCreatePlaylist = !showCreatePlaylist },
+                        )
+                    }
+                    items(state.playlists, key = { it.id }) { playlist ->
+                        Column(
+                            modifier = Modifier.width(132.dp).clickable { onPlayPlaylist(playlist) },
+                        ) {
+                            CoverArt(seed = playlist.id, size = 132.dp, radius = 18.dp)
+                            Text(
+                                playlist.title,
+                                color = MisucColors.Text,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            Text("${playlist.trackCount} треков", color = MisucColors.Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            if (showCreatePlaylist) {
+                item {
+                    CreatePlaylistCard(
+                        title = state.collectionPlaylistTitle,
+                        busy = state.playlistBusy,
+                        loggedIn = state.loggedIn,
+                        message = state.playlistMessage,
+                        focusRequester = titleFocus,
+                        onTitle = onPlaylistTitle,
+                        onCreate = {
+                            awaitingCreate = true
+                            onCreatePlaylist()
+                        },
+                        onAuth = onAuth,
+                        onClose = {
+                            showCreatePlaylist = false
+                            awaitingCreate = false
+                        },
+                    )
+                }
+            } else if (!state.playlistMessage.isNullOrBlank()) {
+                item {
+                    Text(
+                        state.playlistMessage.orEmpty(),
+                        color = MisucColors.Gold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+        if (showAlbums) {
+            item { SectionTitle("Альбомы") }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(albums, key = { it.id }) { album ->
+                        AlbumCollectionTile(album = album, onClick = { onAlbum(album.id) })
+                    }
+                }
+            }
+        }
+        if (showDownloaded) {
+            item { SectionTitle("Скачанное") }
+            items(downloadedTracks, key = { "dl-${it.id}" }) { track ->
+                TrackRow(
+                    track = track,
+                    liked = track.id in state.likedIds,
+                    downloaded = true,
+                    onPlay = { onPlay(downloadedTracks, downloadedTracks.indexOf(track).coerceAtLeast(0)) },
+                    onLike = { onLike(track) },
+                    onArtist = { onArtist(track.artistId) },
+                    onMore = { onMore(track) },
+                    onDownload = { onDownload(track) },
                 )
             }
-        } else if (!state.playlistMessage.isNullOrBlank()) {
-            item {
-                Text(
-                    state.playlistMessage.orEmpty(),
-                    color = MisucColors.Gold,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
+            if (downloadedTracks.isEmpty()) {
+                item {
+                    Text(
+                        "Скачанных треков пока нет",
+                        color = MisucColors.Muted,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
         item {
             Row(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MisucColors.Card)
-                    .clickable(onClick = onLikes)
-                    .padding(14.dp),
+                    .clickable(onClick = onDislikes)
+                    .padding(horizontal = 16.dp, vertical = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MisucColors.Heart.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = MisucColors.Heart)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Мне нравится", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("${state.likedTracks.size} треков", color = MisucColors.Muted, fontSize = 13.sp)
-                }
+                Text(
+                    "Ваши дизлайки",
+                    color = MisucColors.Text,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MisucColors.Muted)
             }
         }
         item {
@@ -299,94 +454,176 @@ fun CollectionScreen(
                     .clickable(onClick = onUpload),
             )
         }
-        item { SectionTitle("Каталог") }
-        items(tracks, key = { it.id }) { track ->
-            TrackRow(
-                track = track,
-                liked = track.id in state.likedIds,
-                onPlay = { onPlay(tracks, tracks.indexOf(track)) },
-                onLike = { onLike(track) },
-                onArtist = { onArtist(track.artistId) },
-                onMore = { onMore(track) },
-            )
+    }
+}
+
+private fun playlistSubtitle(playlists: List<Playlist>): String {
+    if (playlists.isEmpty()) return "Пока пусто"
+    return playlists.take(2).joinToString(", ") { it.title }
+}
+
+@Composable
+private fun CollectionWaveBanner(onPlay: () -> Unit) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(92.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFFB6FF3B), Color(0xFF7CFF4A), Color(0xFFD4FF6A)),
+                    ),
+                )
+                .clickable(onClick = onPlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.18f),
+                    radius = size.minDimension * 0.7f,
+                    center = Offset(size.width * 0.82f, size.height * 0.2f),
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Моя волна по коллекции", color = Color(0xFF163000), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color(0xFF102000), modifier = Modifier.size(22.dp))
+                    Text("Коллекция", color = Color(0xFF102000), fontWeight = FontWeight.Black, fontSize = 22.sp)
+                }
+            }
+        }
+        Text(
+            "У вашей музыки есть цвет",
+            color = MisucColors.Muted,
+            fontSize = 13.sp,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun LikesHeader(count: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HeartMark()
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Мне нравится", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MisucColors.Muted)
+            }
+            Text("$count треков", color = MisucColors.Muted, fontSize = 13.sp)
         }
     }
 }
 
 @Composable
-private fun MyMusicHero(
-    likedCount: Int,
-    playlistCount: Int,
-    onPlay: () -> Unit,
-) {
-    val subtitle = when {
-        likedCount > 0 || playlistCount > 0 -> "$likedCount любимых · $playlistCount плейлистов"
-        else -> "в одном месте"
+private fun HeartMark() {
+    Canvas(modifier = Modifier.size(56.dp)) {
+        val path = Path().apply {
+            moveTo(size.width * 0.5f, size.height * 0.82f)
+            cubicTo(size.width * 0.12f, size.height * 0.58f, size.width * 0.08f, size.height * 0.28f, size.width * 0.32f, size.height * 0.22f)
+            cubicTo(size.width * 0.44f, size.height * 0.18f, size.width * 0.5f, size.height * 0.32f, size.width * 0.5f, size.height * 0.38f)
+            cubicTo(size.width * 0.5f, size.height * 0.32f, size.width * 0.56f, size.height * 0.18f, size.width * 0.68f, size.height * 0.22f)
+            cubicTo(size.width * 0.92f, size.height * 0.28f, size.width * 0.88f, size.height * 0.58f, size.width * 0.5f, size.height * 0.82f)
+            close()
+        }
+        drawPath(path = path, brush = Brush.linearGradient(listOf(Color(0xFFFF8A9A), Color(0xFFFF4D6A), Color(0xFFB01E3A))))
     }
-    Box(
+}
+
+@Composable
+private fun YearRecapRow(onClick: () -> Unit) {
+    Row(
         modifier = Modifier
-            .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .height(168.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF141416), Color(0xFF0A1218), Color(0xFF1A120C))))
-            .clickable(onClick = onPlay),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val planetCenter = Offset(size.width * 0.86f, size.height * 0.42f)
-            val planetRadius = size.minDimension * 0.62f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF2A2418), Color(0xFF0B0B0D), Color(0xFF050505)),
-                    center = Offset(planetCenter.x - planetRadius * 0.2f, planetCenter.y - planetRadius * 0.15f),
-                    radius = planetRadius,
-                ),
-                radius = planetRadius,
-                center = planetCenter,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color.Transparent, MisucColors.Gold.copy(alpha = 0.55f), Color.Transparent),
-                    center = planetCenter,
-                    radius = planetRadius * 1.08f,
-                ),
-                radius = planetRadius * 1.02f,
-                center = planetCenter,
-                style = Stroke(width = 10.dp.toPx()),
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.10f),
-                radius = planetRadius * 0.72f,
-                center = Offset(planetCenter.x - planetRadius * 0.18f, planetCenter.y - planetRadius * 0.22f),
-            )
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color(0xCC000000)),
-                    startY = size.height * 0.45f,
-                    endY = size.height,
-                ),
-            )
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 18.dp, end = 88.dp),
-        ) {
-            Text("Моя музыка", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-            Text(subtitle, color = MisucColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-        }
         Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 18.dp, bottom = 16.dp)
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(MisucColors.Gold)
-                .clickable(onClick = onPlay),
+                .size(56.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF6A3CFF), Color(0xFFFF4FA3), Color(0xFFFFC107)))),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = "Слушать", tint = MisucColors.Ink)
+            Text("2026", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
         }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Мой 2026", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MisucColors.Muted)
+            }
+            Text("Это всё — музыка вашего года", color = MisucColors.Muted, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun FavoriteArtistTile(
+    artist: Artist,
+    rank: Int,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.width(132.dp).clickable(onClick = onClick),
+    ) {
+        CoverArt(seed = artist.id, size = 124.dp, radius = 62.dp)
+        Text(
+            "$rank",
+            color = MisucColors.Text,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Text(artist.name, color = MisucColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, color = MisucColors.Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun CollectionTile(
+    title: String,
+    subtitle: String,
+    seed: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = modifier.clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverArt(seed = seed, size = 56.dp, radius = 12.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = MisucColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = MisucColors.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun AlbumCollectionTile(album: Album, onClick: () -> Unit) {
+    Column(modifier = Modifier.width(132.dp).clickable(onClick = onClick)) {
+        CoverArt(seed = album.id, size = 132.dp, radius = 18.dp)
+        Text(
+            album.title,
+            color = MisucColors.Text,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Text(album.artistName, color = MisucColors.Muted, maxLines = 1, fontSize = 12.sp)
     }
 }
 

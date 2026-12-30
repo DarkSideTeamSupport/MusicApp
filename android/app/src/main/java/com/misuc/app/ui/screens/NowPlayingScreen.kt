@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,6 +92,7 @@ fun NowPlayingScreen(
     albumTitle: String?,
     headerTitle: String,
     downloaded: Boolean,
+    downloading: Boolean,
     sleepTimer: SleepTimerUi,
     onClose: () -> Unit,
     onToggle: () -> Unit,
@@ -278,11 +281,19 @@ fun NowPlayingScreen(
                 Icon(Icons.Outlined.Timer, contentDescription = null, tint = if (sleepTimer.active) MisucColors.Gold else MisucColors.Text)
             }
             RoundAction(
-                selected = downloaded,
+                selected = downloaded || downloading,
                 onClick = onDownload,
                 contentDescription = "Скачать",
             ) {
-                Icon(Icons.Outlined.Download, contentDescription = null, tint = if (downloaded) MisucColors.Gold else MisucColors.Text)
+                when {
+                    downloading -> CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = MisucColors.Gold,
+                        strokeWidth = 2.dp,
+                    )
+                    downloaded -> Icon(Icons.Filled.Check, contentDescription = null, tint = MisucColors.Gold)
+                    else -> Icon(Icons.Outlined.Download, contentDescription = null, tint = MisucColors.Text)
+                }
             }
         }
     }

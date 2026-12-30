@@ -65,7 +65,11 @@ data class CatalogState(
     val autoDownloadLikes: Boolean = false,
     val downloadWifiOnly: Boolean = true,
     val downloadedCount: Int = 0,
+    val downloadedIds: Set<String> = emptySet(),
+    val downloadingIds: Set<String> = emptySet(),
     val downloadBusy: Boolean = false,
+    val dislikedTracks: List<Track> = emptyList(),
+    val dislikedIds: Set<String> = emptySet(),
     val profileMessage: String? = null,
     val updateBusy: Boolean = false,
     val uploadBusy: Boolean = false,
@@ -119,6 +123,8 @@ class MisucViewModel(
                 _catalog.value = _catalog.value.copy(
                     autoDownloadLikes = settings.autoDownloadLikes,
                     downloadWifiOnly = settings.downloadWifiOnly,
+                    dislikedTracks = settings.dislikedTracks,
+                    dislikedIds = settings.dislikedTracks.map { it.id }.toSet(),
                 )
             }
         }
@@ -189,6 +195,7 @@ class MisucViewModel(
             playlists = playlists,
             waveTracks = waveTracks,
             downloadedCount = repository.downloadedCount(),
+            downloadedIds = downloadedIdsFor(feed.tracks + likedTracks + waveTracks),
         )
         prefetchPlaylists(playlists)
         maybeDownloadLikes()
@@ -704,18 +711,31 @@ class MisucViewModel(
 
     fun togglePlay() = player.toggle()
     fun pausePlayback() = player.pause()
-    fun isDownloaded(trackId: String): Boolean = repository.downloadedCount() >= 0 &&
-        repository.streamUrl(
-            Track(trackId, "", "", "", null, 0, 0, 0),
-            _catalog.value.feed?.fromDemo != false,
-        ).startsWith("file:")
+    fun isDownloaded(trackId: String): Boolean =
+        trackId in _catalog.value.downloadedIds || repository.isDownloaded(trackId)
 
     fun downloadCurrentTrack() {
         val track = player.state.value.current ?: return
+        downloadTrack(track)
+    }
+
+    fun downloadTrack(track: Track) {
+        if (track.id in _catalog.value.downloadingIds) return
+        if (isDownloaded(track.id)) {
+            _catalog.value = _catalog.value.copy(
+                downloadedIds = _catalog.value.downloadedIds + track.id,
+            )
+            return
+        }
+        _catalog.value = _catalog.value.copy(
+            downloadingIds = _catalog.value.downloadingIds + track.id,
+        )
         viewModelScope.launch {
             val demo = _catalog.value.feed?.fromDemo != false
             val ok = repository.downloadTrack(track, demo)
             _catalog.value = _catalog.value.copy(
+                downloadingIds = _catalog.value.downloadingIds - track.id,
+                downloadedIds = if (ok) _catalog.value.downloadedIds + track.id else _catalog.value.downloadedIds,
                 downloadedCount = repository.downloadedCount(),
                 profileMessage = if (ok) "Трек скачан" else "Не удалось скачать трек",
             )
@@ -724,9 +744,31 @@ class MisucViewModel(
 
     fun dislikeCurrent() {
         val track = player.state.value.current ?: return
-        if (track.id in _catalog.value.likedIds) toggleLike(track)
+        dislikeTrack(track)
         next()
     }
+
+    fun dislikeTrack(track: Track) {
+        if (track.id in _catalog.value.likedIds) toggleLike(track)
+        val tracks = listOf(track) + _catalog.value.dislikedTracks.filterNot { it.id == track.id }
+        _catalog.value = _catalog.value.copy(
+            dislikedTracks = tracks,
+            dislikedIds = tracks.map { it.id }.toSet(),
+        )
+        viewModelScope.launch { repository.setDislikedTracks(tracks) }
+    }
+
+    fun undislikeTrack(track: Track) {
+        val tracks = _catalog.value.dislikedTracks.filterNot { it.id == track.id }
+        _catalog.value = _catalog.value.copy(
+            dislikedTracks = tracks,
+            dislikedIds = tracks.map { it.id }.toSet(),
+        )
+        viewModelScope.launch { repository.setDislikedTracks(tracks) }
+    }
+
+    private fun downloadedIdsFor(tracks: List<Track>): Set<String> =
+        tracks.map { it.id }.filter { repository.isDownloaded(it) }.toSet()
 
     fun setSleepEndOfTrack(enabled: Boolean) {
         _sleepTimer.value = _sleepTimer.value.copy(endOfTrack = enabled)
@@ -898,6 +940,8 @@ class MisucViewModel(
         repository.clearDownloads()
         _catalog.value = _catalog.value.copy(
             downloadedCount = 0,
+            downloadedIds = emptySet(),
+            downloadingIds = emptySet(),
             profileMessage = "Скачанные треки удалены",
         )
     }
@@ -941,13 +985,18 @@ class MisucViewModel(
             val demo = _catalog.value.feed?.fromDemo != false
             val targets = if (single != null) listOf(single) else _catalog.value.likedTracks
             if (targets.isEmpty()) return@launch
-            _catalog.value = _catalog.value.copy(downloadBusy = true)
+            _catalog.value = _catalog.value.copy(
+                downloadBusy = true,
+                downloadingIds = _catalog.value.downloadingIds + targets.map { it.id },
+            )
             var saved = 0
             targets.forEach { track ->
                 if (repository.downloadTrack(track, demo)) saved += 1
             }
             _catalog.value = _catalog.value.copy(
                 downloadBusy = false,
+                downloadingIds = _catalog.value.downloadingIds - targets.map { it.id }.toSet(),
+                downloadedIds = downloadedIdsFor(targets) + _catalog.value.downloadedIds,
                 downloadedCount = repository.downloadedCount(),
                 profileMessage = if (saved > 0) "Скачано треков: $saved" else _catalog.value.profileMessage,
             )

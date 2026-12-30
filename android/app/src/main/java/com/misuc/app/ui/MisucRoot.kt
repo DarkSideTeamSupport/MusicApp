@@ -32,6 +32,7 @@ import com.misuc.app.ui.screens.AlbumScreen
 import com.misuc.app.ui.screens.ArtistScreen
 import com.misuc.app.ui.screens.AuthScreen
 import com.misuc.app.ui.screens.CollectionScreen
+import com.misuc.app.ui.screens.DislikesScreen
 import com.misuc.app.ui.screens.HomeScreen
 import com.misuc.app.ui.screens.LikesScreen
 import com.misuc.app.ui.screens.NowPlayingScreen
@@ -76,18 +77,16 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
             popExitTransition = { fadeOut(tween(160)) },
         ) {
             composable(TabDest.Wave.route) {
+                val player by viewModel.playerState.collectAsStateWithLifecycle()
                 HomeScreen(
                     state = catalog,
+                    player = player,
                     onPlayWave = viewModel::playWave,
+                    onTogglePlay = viewModel::togglePlay,
                     onWaveSettings = viewModel::setWaveSettings,
                     onSearch = { nav.navigate(TabDest.Search.route) },
                     onAuth = { nav.navigate("profile") },
                     onUpload = { nav.navigate("upload") },
-                    onGenre = { genre ->
-                        viewModel.setSearchGenre(genre.id)
-                        viewModel.search(genre.name)
-                        nav.navigate(TabDest.Search.route)
-                    },
                     onPlay = viewModel::play,
                     onLike = viewModel::toggleLike,
                     onMore = viewModel::openMenu,
@@ -114,11 +113,14 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                 CollectionScreen(
                     state = catalog,
                     onLikes = { nav.navigate(TabDest.Likes.route) },
+                    onDislikes = { nav.navigate("dislikes") },
                     onPlayWave = viewModel::playWave,
                     onPlay = viewModel::play,
                     onLike = viewModel::toggleLike,
                     onMore = viewModel::openMenu,
+                    onDownload = viewModel::downloadTrack,
                     onArtist = { nav.navigate("artist/$it") },
+                    onAlbum = { nav.navigate("album/$it") },
                     onSearch = { nav.navigate(TabDest.Search.route) },
                     onAuth = { nav.navigate("profile") },
                     onUpload = { nav.navigate("upload") },
@@ -139,6 +141,17 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onLike = viewModel::toggleLike,
                     onMore = viewModel::openMenu,
                     onArtist = { nav.navigate("artist/$it") },
+                )
+            }
+            composable("dislikes") {
+                DislikesScreen(
+                    state = catalog,
+                    onBack = { nav.popBackStack() },
+                    onPlay = viewModel::play,
+                    onLike = viewModel::toggleLike,
+                    onMore = viewModel::openMenu,
+                    onArtist = { nav.navigate("artist/$it") },
+                    onUndislike = viewModel::undislikeTrack,
                 )
             }
             composable("artist/{id}") { entry ->
@@ -191,7 +204,8 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     liked = track?.id in catalog.likedIds,
                     albumTitle = albumTitle,
                     headerTitle = headerTitle,
-                    downloaded = track?.id?.let(viewModel::isDownloaded) == true,
+                    downloaded = track?.id in catalog.downloadedIds || track?.id?.let(viewModel::isDownloaded) == true,
+                    downloading = track?.id in catalog.downloadingIds,
                     sleepTimer = sleepTimer,
                     onClose = { nav.popBackStack() },
                     onToggle = viewModel::togglePlay,
@@ -337,7 +351,7 @@ private fun selectedTab(route: String?): String? {
         route == null -> TabDest.Wave.route
         route == TabDest.Wave.route -> TabDest.Wave.route
         route.startsWith("artist/") || route.startsWith("album/") -> TabDest.Wave.route
-        route == "profile" -> TabDest.Collection.route
+        route == "profile" || route == "dislikes" || route == TabDest.Likes.route -> TabDest.Collection.route
         else -> route
     }
 }

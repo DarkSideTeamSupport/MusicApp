@@ -269,7 +269,11 @@ class MusicRepository(
 
     suspend fun setDownloadWifiOnly(enabled: Boolean) = settingsStore.setDownloadWifiOnly(enabled)
 
+    suspend fun setDislikedTracks(tracks: List<Track>) = settingsStore.setDislikedTracks(tracks)
+
     fun downloadedCount(): Int = offlineStore.downloadedCount()
+
+    fun isDownloaded(trackId: String): Boolean = offlineStore.isReady(trackId)
 
     fun isWifi(): Boolean = offlineStore.isWifi()
 
