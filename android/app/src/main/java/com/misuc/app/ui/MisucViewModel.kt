@@ -14,10 +14,14 @@ import com.misuc.app.data.model.ProviderError
 import com.misuc.app.data.model.HomeFeed
 import com.misuc.app.data.model.SearchHits
 import com.misuc.app.data.model.Track
+import com.misuc.app.data.model.WaveSettings
+import com.misuc.app.data.wave.TrackWave
+import com.misuc.app.data.wave.WaveTrackFilter
 import com.misuc.app.data.repo.MusicRepository
 import com.misuc.app.di.AppContainer
 import com.misuc.app.player.PlayerController
 import com.misuc.app.player.PlayerUiState
+import com.misuc.app.ui.screens.SleepTimerUi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +41,8 @@ data class CatalogState(
     val searchBusy: Boolean = false,
     val waveTracks: List<Track> = emptyList(),
     val waveBusy: Boolean = false,
+    val waveSettings: WaveSettings = WaveSettings(),
+    val waveMessage: String? = null,
     val collectionPlaylistTitle: String = "",
     val externalCandidates: List<ExternalCandidate> = emptyList(),
     val externalBusy: Boolean = false,
@@ -54,7 +60,14 @@ data class CatalogState(
     val importMessage: String? = null,
     val error: String? = null,
     val userName: String? = null,
+    val userEmail: String? = null,
     val loggedIn: Boolean = false,
+    val autoDownloadLikes: Boolean = false,
+    val downloadWifiOnly: Boolean = true,
+    val downloadedCount: Int = 0,
+    val downloadBusy: Boolean = false,
+    val profileMessage: String? = null,
+    val updateBusy: Boolean = false,
     val uploadBusy: Boolean = false,
     val uploadMessage: String? = null,
     val menuTrack: Track? = null,
@@ -78,8 +91,12 @@ class MisucViewModel(
         ),
     )
     val catalog: StateFlow<CatalogState> = _catalog
+    private val playlistTrackCache = mutableMapOf<String, List<Track>>()
     val playerState: StateFlow<PlayerUiState> = player.state
     val playerProgress: StateFlow<com.misuc.app.player.PlayerProgress> = player.progress
+    private val _sleepTimer = MutableStateFlow(SleepTimerUi())
+    val sleepTimer: StateFlow<SleepTimerUi> = _sleepTimer
+    private var sleepJob: Job? = null
     private var searchJob: Job? = null
     private var importPoller: Job? = null
     private var pendingImports = 0
@@ -93,7 +110,17 @@ class MisucViewModel(
             _catalog.value = _catalog.value.copy(
                 loggedIn = repository.isLoggedIn(),
                 userName = repository.currentName(),
+                userEmail = repository.currentEmail(),
+                downloadedCount = repository.downloadedCount(),
             )
+        }
+        viewModelScope.launch {
+            repository.settings.collect { settings ->
+                _catalog.value = _catalog.value.copy(
+                    autoDownloadLikes = settings.autoDownloadLikes,
+                    downloadWifiOnly = settings.downloadWifiOnly,
+                )
+            }
         }
         viewModelScope.launch {
             repository.likedIds.collect { ids ->
@@ -104,6 +131,17 @@ class MisucViewModel(
         }
         refresh()
         checkUpdate()
+        viewModelScope.launch {
+            player.progress.collect { progress ->
+                val sleep = _sleepTimer.value
+                if (sleep.active && sleep.endOfTrack && progress.durationMs > 0L &&
+                    progress.positionMs >= progress.durationMs - 700L
+                ) {
+                    player.pause()
+                    stopSleepTimer()
+                }
+            }
+        }
     }
 
     fun checkUpdate() {
@@ -147,17 +185,32 @@ class MisucViewModel(
             likedIds = if (demo) likedTracks.map { it.id }.toSet() else repository.likedIds.value,
             loggedIn = loggedIn,
             userName = repository.currentName() ?: _catalog.value.userName,
+            userEmail = repository.currentEmail() ?: _catalog.value.userEmail,
             playlists = playlists,
             waveTracks = waveTracks,
+            downloadedCount = repository.downloadedCount(),
         )
+        prefetchPlaylists(playlists)
+        maybeDownloadLikes()
     }
 
     private suspend fun loadWaveTracks(feed: HomeFeed, loggedIn: Boolean): List<Track> {
-        if (loggedIn && !feed.fromDemo) {
-            val recommended = repository.recommendations()
-            if (recommended.isNotEmpty()) return recommended
+        val settings = _catalog.value.waveSettings
+        if (!feed.fromDemo) {
+            val filtered = repository.wave(settings)
+            if (filtered != null) return filtered
+            if (loggedIn) {
+                val recommended = repository.recommendations()
+                if (recommended.isNotEmpty()) return recommended
+            }
         }
-        return feed.tracks.sortedByDescending { it.playsCount }
+        val base = if (loggedIn && !feed.fromDemo) {
+            repository.recommendations().ifEmpty { feed.tracks }
+        } else {
+            feed.tracks
+        }
+        return WaveTrackFilter.apply(base, _catalog.value.likedIds, settings)
+            .ifEmpty { if (settings.active) emptyList() else base.sortedByDescending { it.playsCount } }
     }
 
     fun search(query: String) {
@@ -321,6 +374,7 @@ class MisucViewModel(
         viewModelScope.launch {
             val lists = repository.playlists()
             _catalog.value = _catalog.value.copy(playlists = lists, playlistBusy = false)
+            prefetchPlaylists(lists)
         }
     }
 
@@ -541,6 +595,23 @@ class MisucViewModel(
         }
     }
 
+    fun setWaveSettings(settings: WaveSettings) {
+        _catalog.value = _catalog.value.copy(waveSettings = settings, waveMessage = null)
+        viewModelScope.launch { refreshWave(playAfter = false) }
+    }
+
+    fun playWaveFromTrack(track: Track) {
+        viewModelScope.launch {
+            _catalog.value = _catalog.value.copy(waveBusy = true, waveMessage = null)
+            val demo = _catalog.value.feed?.fromDemo != false
+            val remote = if (!demo) repository.waveByTrack(track.id) else null
+            val catalog = _catalog.value.feed?.tracks.orEmpty()
+            val queue = remote?.takeIf { it.isNotEmpty() } ?: TrackWave.build(track, catalog.ifEmpty { listOf(track) })
+            _catalog.value = _catalog.value.copy(waveBusy = false)
+            if (queue.isNotEmpty()) play(queue, 0)
+        }
+    }
+
     fun playWave() {
         val cached = _catalog.value.waveTracks
         if (cached.isNotEmpty()) {
@@ -555,7 +626,12 @@ class MisucViewModel(
         val feed = _catalog.value.feed ?: return
         _catalog.value = _catalog.value.copy(waveBusy = true)
         val tracks = loadWaveTracks(feed, repository.isLoggedIn())
-        _catalog.value = _catalog.value.copy(waveBusy = false, waveTracks = tracks)
+        val message = if (tracks.isEmpty() && _catalog.value.waveSettings.active) {
+            "Под эти настройки треков не нашлось"
+        } else {
+            null
+        }
+        _catalog.value = _catalog.value.copy(waveBusy = false, waveTracks = tracks, waveMessage = message)
         if (playAfter && tracks.isNotEmpty()) play(tracks, 0)
     }
 
@@ -564,13 +640,33 @@ class MisucViewModel(
     }
 
     fun playPlaylist(playlist: Playlist) {
+        val cached = playlistTrackCache[playlist.id]
+        if (!cached.isNullOrEmpty()) {
+            play(cached, 0)
+            viewModelScope.launch { refreshPlaylistTracks(playlist.id) }
+            return
+        }
         viewModelScope.launch {
-            val tracks = repository.playlistTracks(playlist.id)
+            val tracks = refreshPlaylistTracks(playlist.id)
             if (tracks.isEmpty()) {
                 _catalog.value = _catalog.value.copy(playlistMessage = "В плейлисте пока нет треков")
             } else {
                 play(tracks, 0)
             }
+        }
+    }
+
+    private suspend fun refreshPlaylistTracks(playlistId: String): List<Track> {
+        val tracks = repository.playlistTracks(playlistId)
+        if (tracks.isNotEmpty()) {
+            playlistTrackCache[playlistId] = tracks
+        }
+        return tracks
+    }
+
+    private fun prefetchPlaylists(playlists: List<Playlist>) {
+        playlists.forEach { playlist ->
+            viewModelScope.launch { refreshPlaylistTracks(playlist.id) }
         }
     }
 
@@ -607,6 +703,61 @@ class MisucViewModel(
     }
 
     fun togglePlay() = player.toggle()
+    fun pausePlayback() = player.pause()
+    fun isDownloaded(trackId: String): Boolean = repository.downloadedCount() >= 0 &&
+        repository.streamUrl(
+            Track(trackId, "", "", "", null, 0, 0, 0),
+            _catalog.value.feed?.fromDemo != false,
+        ).startsWith("file:")
+
+    fun downloadCurrentTrack() {
+        val track = player.state.value.current ?: return
+        viewModelScope.launch {
+            val demo = _catalog.value.feed?.fromDemo != false
+            val ok = repository.downloadTrack(track, demo)
+            _catalog.value = _catalog.value.copy(
+                downloadedCount = repository.downloadedCount(),
+                profileMessage = if (ok) "Трек скачан" else "Не удалось скачать трек",
+            )
+        }
+    }
+
+    fun dislikeCurrent() {
+        val track = player.state.value.current ?: return
+        if (track.id in _catalog.value.likedIds) toggleLike(track)
+        next()
+    }
+
+    fun setSleepEndOfTrack(enabled: Boolean) {
+        _sleepTimer.value = _sleepTimer.value.copy(endOfTrack = enabled)
+    }
+
+    fun startSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        val endOfTrack = _sleepTimer.value.endOfTrack
+        if (endOfTrack) {
+            _sleepTimer.value = SleepTimerUi(active = true, remainingMs = 0L, endOfTrack = true)
+            return
+        }
+        val total = minutes.coerceIn(1, 60) * 60_000L
+        _sleepTimer.value = SleepTimerUi(active = true, remainingMs = total, endOfTrack = false)
+        sleepJob = viewModelScope.launch {
+            var left = total
+            while (left > 0L) {
+                delay(1000)
+                left -= 1000L
+                _sleepTimer.value = _sleepTimer.value.copy(remainingMs = left.coerceAtLeast(0L))
+            }
+            player.pause()
+            stopSleepTimer()
+        }
+    }
+
+    fun stopSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        _sleepTimer.value = SleepTimerUi(endOfTrack = _sleepTimer.value.endOfTrack)
+    }
     fun next() = player.next()
     fun previous() = player.previous()
     fun seek(ms: Long) = player.seekTo(ms)
@@ -632,10 +783,14 @@ class MisucViewModel(
         if (demo) {
             val ids = if (liked) _catalog.value.likedIds - track.id else _catalog.value.likedIds + track.id
             _catalog.value = _catalog.value.copy(likedIds = ids, likedTracks = tracks)
+            if (!liked) maybeDownloadLikes(track)
             return
         }
         _catalog.value = _catalog.value.copy(likedTracks = tracks)
-        viewModelScope.launch { repository.setLiked(track.id, !liked) }
+        viewModelScope.launch {
+            repository.setLiked(track.id, !liked)
+            if (!liked) maybeDownloadLikes(track)
+        }
     }
 
     fun likeArtist(tracks: List<Track>) {
@@ -678,7 +833,11 @@ class MisucViewModel(
         viewModelScope.launch {
             runCatching { repository.login(email, password) }
                 .onSuccess {
-                    _catalog.value = _catalog.value.copy(userName = it.displayName, loggedIn = true)
+                    _catalog.value = _catalog.value.copy(
+                        userName = it.displayName,
+                        userEmail = repository.currentEmail(),
+                        loggedIn = true,
+                    )
                     refresh()
                     onDone(null)
                 }
@@ -690,11 +849,108 @@ class MisucViewModel(
         viewModelScope.launch {
             runCatching { repository.register(email, password, name) }
                 .onSuccess {
-                    _catalog.value = _catalog.value.copy(userName = it.displayName, loggedIn = true)
+                    _catalog.value = _catalog.value.copy(
+                        userName = it.displayName,
+                        userEmail = repository.currentEmail(),
+                        loggedIn = true,
+                    )
                     refresh()
                     onDone(null)
                 }
                 .onFailure { onDone(authError(it, "Не удалось зарегистрироваться")) }
+        }
+    }
+
+    fun logout() {
+        viewModelScope.launch {
+            repository.logout()
+            _catalog.value = _catalog.value.copy(
+                loggedIn = false,
+                userName = null,
+                userEmail = null,
+                playlists = emptyList(),
+                profileMessage = "Вы вышли из аккаунта",
+            )
+            refresh()
+        }
+    }
+
+    fun setAutoDownloadLikes(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAutoDownloadLikes(enabled)
+            _catalog.value = _catalog.value.copy(
+                autoDownloadLikes = enabled,
+                profileMessage = if (enabled) "Любимые треки будут скачиваться автоматически" else "Автоскачивание выключено",
+            )
+            if (enabled) maybeDownloadLikes()
+        }
+    }
+
+    fun setDownloadWifiOnly(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDownloadWifiOnly(enabled)
+            _catalog.value = _catalog.value.copy(downloadWifiOnly = enabled)
+            if (_catalog.value.autoDownloadLikes) maybeDownloadLikes()
+        }
+    }
+
+    fun clearDownloads() {
+        repository.clearDownloads()
+        _catalog.value = _catalog.value.copy(
+            downloadedCount = 0,
+            profileMessage = "Скачанные треки удалены",
+        )
+    }
+
+    fun checkUpdateNow() {
+        viewModelScope.launch {
+            _catalog.value = _catalog.value.copy(updateBusy = true, profileMessage = null)
+            val remote = repository.androidUpdate()
+            if (remote == null) {
+                _catalog.value = _catalog.value.copy(
+                    updateBusy = false,
+                    profileMessage = "Не удалось проверить обновление",
+                )
+                return@launch
+            }
+            if (remote.versionCode > com.misuc.app.BuildConfig.VERSION_CODE) {
+                _catalog.value = _catalog.value.copy(
+                    updateBusy = false,
+                    updateVersionName = remote.versionName,
+                    updateMessage = remote.message,
+                    updateApkUrl = remote.apkUrl,
+                    profileMessage = "Доступна версия ${remote.versionName}",
+                )
+            } else {
+                _catalog.value = _catalog.value.copy(
+                    updateBusy = false,
+                    profileMessage = "Установлена последняя версия",
+                )
+            }
+        }
+    }
+
+    private fun maybeDownloadLikes(single: Track? = null) {
+        viewModelScope.launch {
+            val settings = repository.settingsSnapshot()
+            if (!settings.autoDownloadLikes) return@launch
+            if (settings.downloadWifiOnly && !repository.isWifi()) {
+                _catalog.value = _catalog.value.copy(profileMessage = "Автоскачивание ждёт Wi-Fi")
+                return@launch
+            }
+            val demo = _catalog.value.feed?.fromDemo != false
+            val targets = if (single != null) listOf(single) else _catalog.value.likedTracks
+            if (targets.isEmpty()) return@launch
+            _catalog.value = _catalog.value.copy(downloadBusy = true)
+            var saved = 0
+            targets.forEach { track ->
+                if (repository.downloadTrack(track, demo)) saved += 1
+            }
+            _catalog.value = _catalog.value.copy(
+                downloadBusy = false,
+                downloadedCount = repository.downloadedCount(),
+                profileMessage = if (saved > 0) "Скачано треков: $saved" else _catalog.value.profileMessage,
+            )
         }
     }
 

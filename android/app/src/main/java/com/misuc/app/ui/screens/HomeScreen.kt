@@ -21,10 +21,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,10 +41,12 @@ import com.misuc.app.data.model.Album
 import com.misuc.app.data.model.Artist
 import com.misuc.app.data.model.Genre
 import com.misuc.app.data.model.Track
+import com.misuc.app.data.model.WaveSettings
 import com.misuc.app.ui.CatalogState
 import com.misuc.app.ui.components.CoverArt
 import com.misuc.app.ui.components.MisucChip
 import com.misuc.app.ui.components.TrackRow
+import com.misuc.app.ui.components.WaveSettingsSheet
 import com.misuc.app.ui.components.VinylArt
 import com.misuc.app.ui.theme.MisucColors
 
@@ -47,6 +54,7 @@ import com.misuc.app.ui.theme.MisucColors
 fun HomeScreen(
     state: CatalogState,
     onPlayWave: () -> Unit,
+    onWaveSettings: (WaveSettings) -> Unit,
     onSearch: () -> Unit,
     onAuth: () -> Unit,
     onUpload: () -> Unit,
@@ -63,14 +71,20 @@ fun HomeScreen(
     val artists = feed?.artists.orEmpty()
     val genres = feed?.genres.orEmpty()
     val trending = remember(tracks) { tracks.sortedByDescending { it.playsCount }.take(10) }
+    var showWaveSettings by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MisucColors.Ink),
         contentPadding = PaddingValues(bottom = 28.dp),
     ) {
-        item { WaveHeader(state, onUpload, onAuth) }
+        item { WaveHeader(state, onUpload, onAuth, onWaveSettings = { showWaveSettings = true }) }
         item { WaveHero(waveBusy = state.waveBusy, onPlayWave = onPlayWave) }
+        state.waveMessage?.let { message ->
+            item {
+                Text(message, color = MisucColors.Gold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            }
+        }
         if (genres.isNotEmpty()) {
             item { SectionTitle("Жанры") }
             item {
@@ -135,6 +149,13 @@ fun HomeScreen(
             )
         }
     }
+    if (showWaveSettings) {
+        WaveSettingsSheet(
+            settings = state.waveSettings,
+            onChange = onWaveSettings,
+            onDismiss = { showWaveSettings = false },
+        )
+    }
 }
 
 @Composable
@@ -142,6 +163,7 @@ private fun WaveHeader(
     state: CatalogState,
     onUpload: () -> Unit,
     onAuth: () -> Unit,
+    onWaveSettings: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -157,6 +179,9 @@ private fun WaveHeader(
             letterSpacing = 1.4.sp,
             modifier = Modifier.weight(1f).clickable(onClick = onAuth),
         )
+        IconButton(onClick = onWaveSettings) {
+            Icon(Icons.Filled.Tune, contentDescription = "Настроить волну", tint = MisucColors.Text)
+        }
         Text(
             text = state.userName ?: "Войти",
             color = MisucColors.Muted,

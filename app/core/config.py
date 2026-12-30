@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     login_max_failures: int = 2
     login_lock_base_seconds: int = 86_400
 
-    android_version_code: int = 12
-    android_version_name: str = "1.0.11"
+    android_version_code: int = 13
+    android_version_name: str = "1.0.12"
     android_apk_url: str = ""
     android_update_message: str = "Доступна новая версия приложения"
 

@@ -10,6 +10,7 @@ from app.models.playlist import Playlist, PlaylistTrack
 from app.models.rate_limit import RateLimit
 from app.models.refresh_token import RefreshToken
 from app.models.track import Track, TrackArtist, TrackGenre
+from app.models.track_features import TrackFeatures
 from app.models.user import User
 
 __all__ = [
@@ -27,7 +28,7 @@ __all__ = [
     "Track",
     "TrackArtist",
     "TrackColike",
+    "TrackFeatures",
     "TrackGenre",
     "User",
 ]
-

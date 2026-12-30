@@ -22,6 +22,11 @@ class PlayRepository:
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none() is not None
 
+    async def heard_track_ids(self, user_id: UUID) -> list[UUID]:
+        stmt = select(PlayHistory.track_id).where(PlayHistory.user_id == user_id).distinct()
+        result = await self._session.execute(stmt)
+        return list(result.scalars().all())
+
     async def recent_track_ids(self, user_id: UUID, limit: int = 50) -> list[UUID]:
         stmt = (
             select(PlayHistory.track_id)

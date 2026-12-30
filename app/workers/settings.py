@@ -4,6 +4,7 @@ from arq.cron import cron
 from app.core.config import get_settings
 from app.core.database import init_engine
 from app.workers.catalog import autosync_youtube
+from app.workers.features import analyze_track_features, backfill_track_features
 from app.workers.maintenance import cleanup_idempotency, refresh_colikes
 from app.workers.metadata import extract_track_metadata
 from app.workers.playlist_import import import_playlist, resume_stale_imports
@@ -20,12 +21,13 @@ def autosync_minutes() -> set[int]:
 
 
 class WorkerSettings:
-    functions = [extract_track_metadata, autosync_youtube, import_playlist]
+    functions = [extract_track_metadata, analyze_track_features, autosync_youtube, import_playlist]
     cron_jobs = [
         cron(cleanup_idempotency, minute={0, 15, 30, 45}),
         cron(refresh_colikes, minute={5}),
         cron(autosync_youtube, minute=autosync_minutes()),
         cron(resume_stale_imports, minute=set(range(0, 60, 2))),
+        cron(backfill_track_features, minute=set(range(0, 60, 5))),
     ]
     on_startup = startup
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

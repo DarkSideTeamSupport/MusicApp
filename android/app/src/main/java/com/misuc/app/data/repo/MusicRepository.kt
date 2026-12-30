@@ -16,7 +16,9 @@ import com.misuc.app.data.api.RegisterRequestDto
 import com.misuc.app.data.api.TrackUploadCompleteDto
 import com.misuc.app.data.api.TrackUploadInitDto
 import com.misuc.app.data.demo.DemoCatalog
+import com.misuc.app.data.local.OfflineStore
 import com.misuc.app.data.local.SessionStore
+import com.misuc.app.data.local.SettingsStore
 import com.misuc.app.data.model.Album
 import com.misuc.app.data.model.Artist
 import com.misuc.app.data.model.ExternalCandidate
@@ -28,6 +30,7 @@ import com.misuc.app.data.model.HomeFeed
 import com.misuc.app.data.model.SearchHits
 import com.misuc.app.data.model.SessionUser
 import com.misuc.app.data.model.Track
+import com.misuc.app.data.model.WaveSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +43,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.google.gson.JsonParser
 import retrofit2.HttpException
+import java.io.File
 import java.util.UUID
 
 data class ExternalDownloadOutcome(
@@ -59,6 +63,9 @@ class MusicRepository(
     private val sessionStore: SessionStore,
     private val resolver: ContentResolver,
     private val uploadClient: OkHttpClient,
+    private val downloadClient: OkHttpClient,
+    private val settingsStore: SettingsStore,
+    private val offlineStore: OfflineStore,
 ) {
     private val _likedIds = MutableStateFlow<Set<String>>(emptySet())
     val likedIds: StateFlow<Set<String>> = _likedIds.asStateFlow()
@@ -88,6 +95,20 @@ class MusicRepository(
     suspend fun recommendations(limit: Int = 30): List<Track> = runCatching {
         api.recommendations(limit).map { it.toModel() }
     }.getOrElse { emptyList() }
+
+    suspend fun wave(settings: WaveSettings, limit: Int = 30): List<Track>? = runCatching {
+        api.wave(
+            limit = limit,
+            occupation = settings.occupation,
+            character = settings.character,
+            mood = settings.mood,
+            language = settings.language,
+        ).map { it.toModel() }
+    }.getOrNull()
+
+    suspend fun waveByTrack(trackId: String, limit: Int = 30): List<Track>? = runCatching {
+        api.waveByTrack(trackId, limit).map { it.toModel() }
+    }.getOrNull()
 
     suspend fun externalSearch(query: String): ExternalSearchResult {
         val dto = api.externalSearch(query)
@@ -238,6 +259,22 @@ class MusicRepository(
 
     suspend fun currentName(): String? = sessionStore.displayName.first()
 
+    suspend fun currentEmail(): String? = sessionStore.currentEmail()
+
+    val settings = settingsStore.settings
+
+    suspend fun settingsSnapshot() = settingsStore.snapshot()
+
+    suspend fun setAutoDownloadLikes(enabled: Boolean) = settingsStore.setAutoDownloadLikes(enabled)
+
+    suspend fun setDownloadWifiOnly(enabled: Boolean) = settingsStore.setDownloadWifiOnly(enabled)
+
+    fun downloadedCount(): Int = offlineStore.downloadedCount()
+
+    fun isWifi(): Boolean = offlineStore.isWifi()
+
+    fun clearDownloads() = offlineStore.clear()
+
     suspend fun uploadTrack(uri: Uri, title: String, artist: String, album: String?): String {
         if (!isLoggedIn()) error("Нужно войти, чтобы загрузить трек")
         val payload = withContext(Dispatchers.IO) { readAudio(uri) }
@@ -271,6 +308,36 @@ class MusicRepository(
     }
 
     fun streamUrl(track: Track, demo: Boolean): String {
+        return offlineStore.localUri(track.id) ?: remoteStreamUrl(track, demo)
+    }
+
+    suspend fun downloadTrack(track: Track, demo: Boolean): Boolean {
+        if (offlineStore.isReady(track.id)) return true
+        val url = remoteStreamUrl(track, demo)
+        return withContext(Dispatchers.IO) {
+            val dest = offlineStore.fileFor(track.id)
+            val part = File(dest.path + ".part")
+            runCatching {
+                downloadClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    if (!response.isSuccessful) error("download ${response.code}")
+                    val body = response.body ?: error("empty body")
+                    part.outputStream().use { output -> body.byteStream().copyTo(output) }
+                }
+                if (part.length() <= 1024L) error("file too small")
+                if (dest.exists()) dest.delete()
+                if (!part.renameTo(dest)) {
+                    part.copyTo(dest, overwrite = true)
+                    part.delete()
+                }
+                dest.exists() && dest.length() > 1024L
+            }.getOrElse {
+                part.delete()
+                false
+            }
+        }
+    }
+
+    private fun remoteStreamUrl(track: Track, demo: Boolean): String {
         return if (demo || track.id.startsWith("t")) {
             DemoCatalog.streamUrl(track.id)
         } else {

@@ -12,8 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.misuc.app.data.model.Track
@@ -41,6 +42,7 @@ fun TrackMenu(
     onArtist: () -> Unit,
     onAlbum: (() -> Unit)?,
     onAddToPlaylist: (() -> Unit)? = null,
+    onWave: (() -> Unit)? = null,
 ) {
     if (track == null) return
     ModalBottomSheet(
@@ -55,16 +57,26 @@ fun TrackMenu(
             ) {
                 CoverArt(seed = track.id, size = 56.dp, radius = 12.dp)
                 Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(track.title, color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        track.title,
+                        color = MisucColors.Text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         track.artistName,
                         color = MisucColors.Muted,
-                        modifier = Modifier.clickable(onClick = onArtist).padding(top = 2.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
             }
             MenuItem(Icons.Outlined.PlayArrow, "Слушать", onPlay)
+            if (onWave != null) MenuItem(Icons.Outlined.Radio, "Моя волна по треку", onWave)
             if (onAddToPlaylist != null) {
                 MenuItem(Icons.AutoMirrored.Outlined.PlaylistAdd, "Добавить в плейлист", onAddToPlaylist)
             }
@@ -73,7 +85,6 @@ fun TrackMenu(
                 if (liked) "Убрать из любимых" else "Нравится",
                 onLike,
             )
-            MenuItem(Icons.Outlined.Person, "К артисту", onArtist)
             if (onAlbum != null) MenuItem(Icons.Outlined.Album, "К альбому", onAlbum)
             Text(
                 text = "Отмена",

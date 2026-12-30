@@ -1,9 +1,6 @@
 package com.misuc.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -19,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,13 +47,8 @@ private fun MiniProgressBar(progress: StateFlow<PlayerProgress>) {
     } else {
         0f
     }
-    val smoothProgress by animateFloatAsState(
-        targetValue = fraction,
-        animationSpec = tween(durationMillis = 500, easing = LinearEasing),
-        label = "miniProgress",
-    )
     LinearProgressIndicator(
-        progress = { smoothProgress },
+        progress = { fraction },
         modifier = Modifier.fillMaxWidth().height(2.dp),
         color = MisucColors.Gold,
         trackColor = MisucColors.Card,
@@ -89,7 +83,10 @@ fun MiniPlayer(
         ) {
             MiniProgressBar(progress)
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CoverArt(seed = track.id, size = 44.dp, radius = 10.dp)
@@ -109,14 +106,22 @@ fun MiniPlayer(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontSize = 12.sp,
-                        modifier = Modifier.clickable(onClick = onArtist).padding(top = 2.dp, bottom = 2.dp),
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                EqualizerBars(playing = state.isPlaying, modifier = Modifier.padding(end = 2.dp))
+                IconButton(onClick = onLike) {
+                    Icon(
+                        imageVector = if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = "Нравится",
+                        tint = if (liked) MisucColors.Heart else MisucColors.Text,
                     )
                 }
                 IconButton(onClick = onToggle) {
                     Icon(
                         imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = "Плей",
-                        tint = MisucColors.Text,
+                        tint = MisucColors.Gold,
                     )
                 }
             }

@@ -78,3 +78,7 @@ async def extract_track_metadata(ctx: dict, track_id: str) -> None:
             track.bitrate = bitrate
         await session.commit()
         logger.info("metadata_extracted", extra={"track_id": track_id, "duration": duration})
+        redis = ctx.get("redis")
+        if redis is not None and track.status != "rejected":
+            await redis.enqueue_job("analyze_track_features", track_id)
+

@@ -5,7 +5,9 @@ import com.misuc.app.BuildConfig
 import com.misuc.app.data.api.AuthInterceptor
 import com.misuc.app.data.api.MisucApi
 import com.misuc.app.data.api.TokenAuthenticator
+import com.misuc.app.data.local.OfflineStore
 import com.misuc.app.data.local.SessionStore
+import com.misuc.app.data.local.SettingsStore
 import com.misuc.app.data.repo.MusicRepository
 import com.misuc.app.player.PlayerController
 import okhttp3.OkHttpClient
@@ -16,6 +18,8 @@ import java.util.concurrent.TimeUnit
 
 class AppContainer(context: Context) {
     val sessionStore = SessionStore(context.applicationContext)
+    val settingsStore = SettingsStore(context.applicationContext)
+    val offlineStore = OfflineStore(context.applicationContext)
     val player = PlayerController(context.applicationContext)
 
     private val client = OkHttpClient.Builder()
@@ -35,6 +39,12 @@ class AppContainer(context: Context) {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    private val downloadClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
     private val api = Retrofit.Builder()
         .baseUrl(BuildConfig.API_BASE_URL)
         .client(client)
@@ -47,5 +57,8 @@ class AppContainer(context: Context) {
         sessionStore = sessionStore,
         resolver = context.applicationContext.contentResolver,
         uploadClient = uploadClient,
+        downloadClient = downloadClient,
+        settingsStore = settingsStore,
+        offlineStore = offlineStore,
     )
 }

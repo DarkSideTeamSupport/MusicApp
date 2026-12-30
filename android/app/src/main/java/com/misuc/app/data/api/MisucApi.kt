@@ -56,6 +56,21 @@ interface MisucApi {
     @GET("recommendations")
     suspend fun recommendations(@Query("limit") limit: Int = 20): List<TrackDto>
 
+    @GET("wave")
+    suspend fun wave(
+        @Query("limit") limit: Int = 30,
+        @Query("occupation") occupation: String? = null,
+        @Query("character") character: String? = null,
+        @Query("mood") mood: String? = null,
+        @Query("language") language: String? = null,
+    ): List<TrackDto>
+
+    @GET("wave/track/{id}")
+    suspend fun waveByTrack(
+        @Path("id") id: String,
+        @Query("limit") limit: Int = 30,
+    ): List<TrackDto>
+
     @GET("me/likes")
     suspend fun likes(
         @Query("cursor") cursor: String? = null,

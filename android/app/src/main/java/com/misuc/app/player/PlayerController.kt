@@ -3,6 +3,7 @@ package com.misuc.app.player
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 const val EXTRA_TRACK_ID = "com.misuc.app.TRACK_ID"
 const val ACTION_TOGGLE_LIKE = "com.misuc.app.action.TOGGLE_LIKE"
@@ -52,6 +54,8 @@ class PlayerController(context: Context) {
     private var urlResolver: (Track) -> String = { "" }
     private var fallbackResolver: (Track) -> String = { "" }
     private var lastStartedUrl: String = ""
+    private var heldSeekPosition: Long? = null
+    private var heldSeekUntilElapsed = 0L
 
     init {
         val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
@@ -70,8 +74,13 @@ class PlayerController(context: Context) {
                     }
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        val queue = _state.value.queue
+                        if (mediaController.mediaItemCount == 1 && queue.size > 1) {
+                            publish()
+                            return
+                        }
                         val index = mediaController.currentMediaItemIndex
-                        if (index in _state.value.queue.indices && index != _state.value.index) {
+                        if (index in queue.indices && index != _state.value.index) {
                             _state.value = _state.value.copy(index = index)
                         }
                         publish()
@@ -93,7 +102,7 @@ class PlayerController(context: Context) {
         ticker = scope.launch {
             while (isActive) {
                 publish()
-                delay(500)
+                delay(100)
             }
         }
     }
@@ -101,15 +110,34 @@ class PlayerController(context: Context) {
     fun playQueue(tracks: List<Track>, startIndex: Int, urlFor: (Track) -> String) {
         if (tracks.isEmpty()) return
         val index = startIndex.coerceIn(0, tracks.lastIndex)
-        _state.value = _state.value.copy(queue = tracks, index = index)
-        val items = tracks.mapIndexed { itemIndex, track ->
-            mediaItem(track, urlFor(track), withArtwork = itemIndex == index)
-        }
+        _state.value = _state.value.copy(queue = tracks, index = index, isPlaying = true)
         lastStartedUrl = urlFor(tracks[index])
+        heldSeekPosition = null
         withController { player ->
-            player.setMediaItems(items, index, 0L)
+            player.setMediaItem(mediaItem(tracks[index], lastStartedUrl, withArtwork = true), 0L)
             player.prepare()
             player.play()
+            publish()
+        }
+        if (tracks.size > 1) {
+            withController { player ->
+                if (player.currentMediaItem?.mediaId != tracks[index].id) return@withController
+                val before = tracks.take(index).map { track ->
+                    mediaItem(track, urlFor(track), withArtwork = false)
+                }
+                val after = tracks.drop(index + 1).map { track ->
+                    mediaItem(track, urlFor(track), withArtwork = false)
+                }
+                if (after.isNotEmpty()) player.addMediaItems(after)
+                if (before.isNotEmpty()) player.addMediaItems(0, before)
+                publish()
+            }
+        }
+    }
+
+    fun pause() {
+        withController { player ->
+            if (player.isPlaying) player.pause()
             publish()
         }
     }
@@ -122,9 +150,18 @@ class PlayerController(context: Context) {
     }
 
     fun seekTo(positionMs: Long) {
+        val clamped = positionMs.coerceAtLeast(0L)
+        heldSeekPosition = clamped
+        heldSeekUntilElapsed = SystemClock.elapsedRealtime() + 600L
+        _progress.value = _progress.value.copy(positionMs = clamped)
         withController { player ->
-            player.seekTo(positionMs)
-            publish()
+            player.seekTo(clamped)
+            val duration = player.duration.takeIf { it > 0 } ?: _progress.value.durationMs
+            _progress.value = PlayerProgress(positionMs = clamped, durationMs = duration)
+            val nextState = _state.value.copy(isPlaying = player.isPlaying)
+            if (nextState != _state.value) {
+                _state.value = nextState
+            }
         }
     }
 
@@ -231,8 +268,18 @@ class PlayerController(context: Context) {
     private fun publish() {
         val player = controller ?: return
         val duration = player.duration.takeIf { it > 0 } ?: 0L
+        val rawPosition = player.currentPosition.coerceAtLeast(0L)
+        val held = heldSeekPosition
+        val position = if (held != null && SystemClock.elapsedRealtime() < heldSeekUntilElapsed && abs(rawPosition - held) > 400L) {
+            held
+        } else {
+            if (held != null && abs(rawPosition - held) <= 400L) {
+                heldSeekPosition = null
+            }
+            rawPosition
+        }
         val nextProgress = PlayerProgress(
-            positionMs = player.currentPosition.coerceAtLeast(0L),
+            positionMs = position,
             durationMs = duration,
         )
         if (nextProgress != _progress.value) {

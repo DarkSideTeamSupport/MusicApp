@@ -57,9 +57,7 @@ fun TrackRow(
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .clickable(onClick = onArtist),
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
         IconButton(onClick = onLike) {

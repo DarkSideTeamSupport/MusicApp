@@ -1,5 +1,6 @@
 package com.misuc.app.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,11 +38,22 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,6 +88,31 @@ fun CollectionScreen(
     onPlayPlaylist: (Playlist) -> Unit = {},
 ) {
     val tracks = state.feed?.tracks.orEmpty()
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var awaitingCreate by remember { mutableStateOf(false) }
+    val titleFocus = remember { FocusRequester() }
+
+    LaunchedEffect(showCreatePlaylist) {
+        if (showCreatePlaylist) titleFocus.requestFocus()
+    }
+    LaunchedEffect(state.playlistBusy, state.collectionPlaylistTitle, awaitingCreate) {
+        if (awaitingCreate && !state.playlistBusy && state.collectionPlaylistTitle.isEmpty()) {
+            showCreatePlaylist = false
+            awaitingCreate = false
+        }
+        if (awaitingCreate && !state.playlistBusy && state.collectionPlaylistTitle.isNotEmpty()) {
+            awaitingCreate = false
+        }
+    }
+
+    fun playMyMusic() {
+        when {
+            state.likedTracks.isNotEmpty() -> onPlay(state.likedTracks, 0)
+            tracks.isNotEmpty() -> onPlay(tracks, 0)
+            else -> onPlayWave()
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -103,32 +140,11 @@ fun CollectionScreen(
             }
         }
         item {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .height(148.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.linearGradient(listOf(MisucColors.Card, ColorHero)))
-                    .clickable(onClick = onPlayWave)
-                    .padding(18.dp),
-            ) {
-                Column(modifier = Modifier.align(Alignment.CenterStart).padding(end = 72.dp)) {
-                    Text("Моя музыка", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                    Text("в одном месте", color = MisucColors.Muted, modifier = Modifier.padding(top = 4.dp))
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MisucColors.Gold)
-                        .clickable(onClick = onPlayWave),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = "Слушать", tint = MisucColors.Ink)
-                }
-            }
+            MyMusicHero(
+                likedCount = state.likedTracks.size,
+                playlistCount = state.playlists.size,
+                onPlay = { playMyMusic() },
+            )
         }
         item {
             Row(
@@ -138,7 +154,11 @@ fun CollectionScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Плейлисты", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-                Text("Смотреть все", color = MisucColors.Muted, fontSize = 13.sp)
+                Text(
+                    "${state.playlists.size}",
+                    color = MisucColors.Muted,
+                    fontSize = 13.sp,
+                )
             }
         }
         item {
@@ -147,20 +167,10 @@ fun CollectionScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "create") {
-                    Column(
-                        modifier = Modifier
-                            .width(112.dp)
-                            .height(148.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .border(1.dp, MisucColors.Hairline, RoundedCornerShape(20.dp))
-                            .background(MisucColors.Card)
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = MisucColors.Text, modifier = Modifier.size(28.dp))
-                        Text("Создать\nплейлист", color = MisucColors.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                    }
+                    CreatePlaylistTile(
+                        active = showCreatePlaylist,
+                        onClick = { showCreatePlaylist = !showCreatePlaylist },
+                    )
                 }
                 items(state.playlists, key = { it.id }) { playlist ->
                     Column(
@@ -180,27 +190,34 @@ fun CollectionScreen(
                 }
             }
         }
-        item {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                MisucField(
-                    value = state.collectionPlaylistTitle,
-                    onValueChange = onPlaylistTitle,
-                    placeholder = "Название плейлиста",
+        if (showCreatePlaylist) {
+            item {
+                CreatePlaylistCard(
+                    title = state.collectionPlaylistTitle,
+                    busy = state.playlistBusy,
+                    loggedIn = state.loggedIn,
+                    message = state.playlistMessage,
+                    focusRequester = titleFocus,
+                    onTitle = onPlaylistTitle,
+                    onCreate = {
+                        awaitingCreate = true
+                        onCreatePlaylist()
+                    },
+                    onAuth = onAuth,
+                    onClose = {
+                        showCreatePlaylist = false
+                        awaitingCreate = false
+                    },
                 )
-                Spacer(Modifier.height(10.dp))
-                MisucPrimaryButton(
-                    text = if (state.playlistBusy) "Создаём…" else "Создать плейлист",
-                    onClick = onCreatePlaylist,
-                    enabled = !state.playlistBusy && state.collectionPlaylistTitle.trim().isNotEmpty(),
+            }
+        } else if (!state.playlistMessage.isNullOrBlank()) {
+            item {
+                Text(
+                    state.playlistMessage.orEmpty(),
+                    color = MisucColors.Gold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
-                if (!state.loggedIn) {
-                    Text(
-                        "Чтобы сохранять плейлисты, войдите в аккаунт",
-                        color = MisucColors.Muted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 8.dp).clickable(onClick = onAuth),
-                    )
-                }
             }
         }
         item {
@@ -296,7 +313,183 @@ fun CollectionScreen(
     }
 }
 
-private val ColorHero = androidx.compose.ui.graphics.Color(0xFF1A2830)
+@Composable
+private fun MyMusicHero(
+    likedCount: Int,
+    playlistCount: Int,
+    onPlay: () -> Unit,
+) {
+    val subtitle = when {
+        likedCount > 0 || playlistCount > 0 -> "$likedCount любимых · $playlistCount плейлистов"
+        else -> "в одном месте"
+    }
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .height(168.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF141416), Color(0xFF0A1218), Color(0xFF1A120C))))
+            .clickable(onClick = onPlay),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val planetCenter = Offset(size.width * 0.86f, size.height * 0.42f)
+            val planetRadius = size.minDimension * 0.62f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF2A2418), Color(0xFF0B0B0D), Color(0xFF050505)),
+                    center = Offset(planetCenter.x - planetRadius * 0.2f, planetCenter.y - planetRadius * 0.15f),
+                    radius = planetRadius,
+                ),
+                radius = planetRadius,
+                center = planetCenter,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.Transparent, MisucColors.Gold.copy(alpha = 0.55f), Color.Transparent),
+                    center = planetCenter,
+                    radius = planetRadius * 1.08f,
+                ),
+                radius = planetRadius * 1.02f,
+                center = planetCenter,
+                style = Stroke(width = 10.dp.toPx()),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.10f),
+                radius = planetRadius * 0.72f,
+                center = Offset(planetCenter.x - planetRadius * 0.18f, planetCenter.y - planetRadius * 0.22f),
+            )
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color(0xCC000000)),
+                    startY = size.height * 0.45f,
+                    endY = size.height,
+                ),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 18.dp, end = 88.dp),
+        ) {
+            Text("Моя музыка", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+            Text(subtitle, color = MisucColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 18.dp, bottom = 16.dp)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MisucColors.Gold)
+                .clickable(onClick = onPlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = "Слушать", tint = MisucColors.Ink)
+        }
+    }
+}
+
+@Composable
+private fun CreatePlaylistTile(
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(112.dp)
+            .height(148.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .border(
+                width = 1.dp,
+                color = if (active) MisucColors.Gold.copy(alpha = 0.7f) else MisucColors.Hairline,
+                shape = RoundedCornerShape(20.dp),
+            )
+            .background(if (active) MisucColors.Gold.copy(alpha = 0.10f) else MisucColors.Card)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(if (active) MisucColors.Gold else MisucColors.InkElevated),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (active) Icons.Filled.Close else Icons.Filled.Add,
+                contentDescription = null,
+                tint = if (active) MisucColors.Ink else MisucColors.Text,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Text(
+            if (active) "Закрыть" else "Создать\nплейлист",
+            color = MisucColors.Text,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun CreatePlaylistCard(
+    title: String,
+    busy: Boolean,
+    loggedIn: Boolean,
+    message: String?,
+    focusRequester: FocusRequester,
+    onTitle: (String) -> Unit,
+    onCreate: () -> Unit,
+    onAuth: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MisucColors.Card)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Новый плейлист", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Дайте ему имя и сохраните", color = MisucColors.Muted, fontSize = 12.sp)
+            }
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, contentDescription = "Закрыть", tint = MisucColors.Muted)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        MisucField(
+            value = title,
+            onValueChange = onTitle,
+            placeholder = "Название плейлиста",
+            modifier = Modifier.focusRequester(focusRequester),
+        )
+        Spacer(Modifier.height(10.dp))
+        MisucPrimaryButton(
+            text = if (busy) "Создаём…" else "Создать плейлист",
+            onClick = onCreate,
+            enabled = !busy && title.trim().isNotEmpty(),
+        )
+        if (!loggedIn) {
+            Text(
+                "Чтобы сохранять плейлисты, войдите в аккаунт",
+                color = MisucColors.Muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 8.dp).clickable(onClick = onAuth),
+            )
+        }
+        if (!message.isNullOrBlank()) {
+            Text(message, color = MisucColors.Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
 
 @Composable
 private fun ImportJobRow(job: ImportJobUi, onDismiss: () -> Unit) {
