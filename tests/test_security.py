@@ -40,7 +40,7 @@ async def test_invalid_audio_mime(client: AsyncClient, unique_email: str) -> Non
         "/uploads/track/init",
         headers={**headers, "Idempotency-Key": str(uuid4())},
         json={
-            "title": "Song",
+            "title": f"Song {uuid4()}",
             "artist_name": "Artist",
             "mime_type": "application/x-msdownload",
             "size_bytes": 1024,

@@ -13,7 +13,6 @@ from app.cache.redis_cache import RedisCache
 from app.core.config import get_settings
 from app.core.database import get_session_factory
 from app.models.user import User
-from app.schemas.external_download import ExternalDownloadRequest
 from app.services.external_download import ExternalDownloadService
 from app.services.sources.youtube import YoutubeSource
 from app.storage.factory import build_storage
@@ -23,7 +22,6 @@ logger = logging.getLogger(__name__)
 
 JOB_KEY = "import:job:{job_id}"
 JOB_TTL_SECONDS = 86_400
-TRACK_DELAY_SECONDS = 0.5
 
 
 async def _save(redis: Redis, job_id: str, state: dict) -> None:
@@ -32,7 +30,7 @@ async def _save(redis: Redis, job_id: str, state: dict) -> None:
 
 
 async def import_playlist(ctx: dict, job_id: str, user_id: str, entries_json: str) -> None:
-    """По очереди ищет каждый трек плейлиста на YouTube и складывает его в каталог."""
+    """Ищет треки плейлиста на YouTube и складывает их в каталог (параллельно, в несколько потоков)."""
     settings = get_settings()
     redis: Redis = ctx["redis"]
     entries = json.loads(entries_json)
@@ -55,6 +53,8 @@ async def import_playlist(ctx: dict, job_id: str, user_id: str, entries_json: st
     storage = build_storage(settings)
     cache_client = Redis.from_url(settings.redis_url, decode_responses=True)
     factory = get_session_factory()
+    semaphore = asyncio.Semaphore(max(1, settings.playlist_import_concurrency))
+    lock = asyncio.Lock()
     try:
         async with factory() as session:
             user = await session.get(User, UUID(user_id))
@@ -62,61 +62,58 @@ async def import_playlist(ctx: dict, job_id: str, user_id: str, entries_json: st
             state.update({"status": "failed", "error": "user not found"})
             await _save(redis, job_id, state)
             return
-        for entry in entries:
-            title = str(entry.get("title") or "").strip()
-            artist = str(entry.get("artist") or "").strip()
-            query = " ".join(part for part in (artist, title) if part)[:120]
-            state["current"] = query
-            await _save(redis, job_id, state)
-            if not query:
-                state["failed"] += 1
-                state["done"] += 1
-                await _save(redis, job_id, state)
-                continue
-            try:
-                candidates = await youtube.search(query, 3)
-            except Exception as exc:  # noqa: BLE001 - один трек не должен ломать импорт
-                logger.warning(
-                    "playlist_import_search_failed", extra={"query": query, "error": repr(exc)}
-                )
-                candidates = []
-            added = False
-            skipped = False
-            if candidates:
-                candidate = candidates[0]
-                try:
-                    async with factory() as session:
-                        cache = LayeredCache(MemoryCache(), RedisCache(cache_client))
-                        service = ExternalDownloadService(
-                            session, storage, settings, ArqJobQueue(redis), cache
+
+        async def handle(entry: dict) -> None:
+            async with semaphore:
+                title = str(entry.get("title") or "").strip()
+                artist = str(entry.get("artist") or "").strip()
+                query = " ".join(part for part in (artist, title) if part)[:120]
+                added = False
+                skipped = False
+                if query:
+                    async with lock:
+                        state["current"] = query
+                        await _save(redis, job_id, state)
+                    try:
+                        candidates = await youtube.search(query, 1)
+                    except Exception as exc:  # noqa: BLE001 - один трек не должен ломать импорт
+                        logger.warning(
+                            "playlist_import_search_failed",
+                            extra={"query": query, "error": repr(exc)},
                         )
-                        result = await service.download(
-                            user,
-                            ExternalDownloadRequest(
-                                provider="youtube",
-                                remote_id=candidate.remote_id,
-                                title=title or candidate.title,
-                                artist=artist or candidate.artist,
-                            ),
-                        )
-                    if result.deduplicated:
-                        skipped = True
+                        candidates = []
+                    if candidates:
+                        try:
+                            async with factory() as session:
+                                cache = LayeredCache(MemoryCache(), RedisCache(cache_client))
+                                service = ExternalDownloadService(
+                                    session, storage, settings, ArqJobQueue(redis), cache
+                                )
+                                result = await service.download_remote(
+                                    user,
+                                    "youtube",
+                                    candidates[0],
+                                    title=title or None,
+                                    artist=artist or None,
+                                )
+                            skipped = result.deduplicated
+                            added = not skipped
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning(
+                                "playlist_import_download_failed",
+                                extra={"query": query, "error": repr(exc)},
+                            )
+                async with lock:
+                    if added:
+                        state["added"] += 1
+                    elif skipped:
+                        state["skipped"] += 1
                     else:
-                        added = True
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning(
-                        "playlist_import_download_failed",
-                        extra={"query": query, "error": repr(exc)},
-                    )
-            if added:
-                state["added"] += 1
-            elif skipped:
-                state["skipped"] += 1
-            else:
-                state["failed"] += 1
-            state["done"] += 1
-            await _save(redis, job_id, state)
-            await asyncio.sleep(TRACK_DELAY_SECONDS)
+                        state["failed"] += 1
+                    state["done"] += 1
+                    await _save(redis, job_id, state)
+
+        await asyncio.gather(*(handle(entry) for entry in entries))
         state.update({"status": "done", "current": None})
         await _save(redis, job_id, state)
         logger.info(

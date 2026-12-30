@@ -21,8 +21,11 @@ def playlist_key(playlist_id: str) -> str:
     return f"{CACHE_VERSION}:playlists:{playlist_id}"
 
 
-def search_key(query: str, kind: str, cursor: str | None, limit: int) -> str:
-    return f"{CACHE_VERSION}:search:{kind}:{query}:{cursor or '-'}:{limit}"
+def search_key(
+    query: str, kind: str, cursor: str | None, limit: int, genre: str | None = None
+) -> str:
+    base = f"{CACHE_VERSION}:search:{kind}:{query}:{cursor or '-'}:{limit}"
+    return f"{base}:{genre}" if genre else base
 
 
 def reco_key(user_id: str, limit: int) -> str:

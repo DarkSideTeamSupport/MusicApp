@@ -32,8 +32,8 @@ class NotFoundError(AppError):
 
 
 class ConflictError(AppError):
-    def __init__(self, message: str = "Conflict") -> None:
-        super().__init__("CONFLICT", message, 409)
+    def __init__(self, message: str = "Conflict", details: dict[str, Any] | None = None) -> None:
+        super().__init__("CONFLICT", message, 409, details)
 
 
 class RateLimitError(AppError):

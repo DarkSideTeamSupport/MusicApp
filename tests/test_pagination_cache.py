@@ -50,7 +50,12 @@ async def test_play_id_retry(client: AsyncClient, app, unique_email: str) -> Non
     init = await client.post(
         "/uploads/track/init",
         headers={**headers, "Idempotency-Key": str(uuid4())},
-        json={"title": "Song", "artist_name": "Artist", "mime_type": "audio/mpeg", "size_bytes": 12},
+        json={
+            "title": f"Song {uuid4()}",
+            "artist_name": "Artist",
+            "mime_type": "audio/mpeg",
+            "size_bytes": 12,
+        },
     )
     track_id = init.json()["upload_id"]
     app.state.storage.put(init.json()["object_key"], b"ID3" + b"\x00" * 16, "audio/mpeg")

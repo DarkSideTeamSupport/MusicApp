@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,6 +34,9 @@ fun PlaylistPicker(
     trackTitle: String?,
     playlists: List<Playlist>,
     busy: Boolean,
+    newTitle: String,
+    onNewTitle: (String) -> Unit,
+    onCreate: () -> Unit,
     onSelect: (Playlist) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -42,7 +46,7 @@ fun PlaylistPicker(
         containerColor = MisucColors.Card,
         title = { Text("Добавить в плейлист", color = MisucColors.Text, fontWeight = FontWeight.Bold) },
         text = {
-            Column(modifier = Modifier.heightIn(max = 340.dp)) {
+            Column(modifier = Modifier.heightIn(max = 400.dp)) {
                 Text(
                     trackTitle,
                     color = MisucColors.Muted,
@@ -50,33 +54,35 @@ fun PlaylistPicker(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.width(8.dp))
-                when {
-                    busy -> Row(
-                        modifier = Modifier.padding(top = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = MisucColors.Teal,
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text("Загрузка…", color = MisucColors.Muted, fontSize = 13.sp)
-                    }
-                    playlists.isEmpty() -> Text(
-                        "Плейлистов пока нет. Создайте его в разделе «Коллекция».",
+                Spacer(Modifier.height(10.dp))
+                MisucField(
+                    value = newTitle,
+                    onValueChange = onNewTitle,
+                    placeholder = "Название нового плейлиста",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                MisucPrimaryButton(
+                    text = if (busy) "Создаём…" else "Создать и добавить",
+                    onClick = onCreate,
+                    enabled = !busy && newTitle.trim().length >= 2,
+                )
+                Spacer(Modifier.height(12.dp))
+                if (playlists.isEmpty()) {
+                    Text(
+                        "Или выберите существующий плейлист — пока их нет",
                         color = MisucColors.Muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 12.dp),
+                        fontSize = 12.sp,
                     )
-                    else -> LazyColumn(modifier = Modifier.padding(top = 8.dp)) {
+                } else {
+                    Text("Ваши плейлисты", color = MisucColors.Muted, fontSize = 12.sp)
+                    LazyColumn(modifier = Modifier.padding(top = 4.dp)) {
                         items(playlists, key = { it.id }) { playlist ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(enabled = !busy) { onSelect(playlist) }
-                                    .padding(vertical = 12.dp),
+                                    .padding(vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(

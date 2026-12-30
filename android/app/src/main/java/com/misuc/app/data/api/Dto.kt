@@ -101,6 +101,11 @@ data class PlaylistTrackAddDto(
     @SerializedName("track_id") val trackId: String,
 )
 
+data class PlaylistCreateDto(
+    val title: String,
+    @SerializedName("is_public") val isPublic: Boolean = false,
+)
+
 data class ImportPlaylistTrackDto(
     val title: String,
     val artist: String,

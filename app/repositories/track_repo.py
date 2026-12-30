@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.album import Album
@@ -51,6 +51,25 @@ class TrackRepository:
         )
         result = await self._session.execute(stmt)
         return int(result.scalar_one())
+
+    async def find_duplicate(self, title: str, artist_name: str) -> tuple[UUID, str] | None:
+        """Ищет уже существующий трек с тем же названием и исполнителем."""
+        stmt = text(
+            """
+            SELECT t.id, t.status
+            FROM tracks t
+            JOIN artists a ON a.id = t.artist_id
+            WHERE lower(btrim(t.title)) = lower(btrim(:title))
+              AND lower(btrim(a.name)) = lower(btrim(:artist))
+              AND t.status = 'approved'
+            ORDER BY t.created_at
+            LIMIT 1
+            """
+        )
+        row = (
+            await self._session.execute(stmt, {"title": title, "artist": artist_name})
+        ).first()
+        return (row[0], row[1]) if row is not None else None
 
     async def get_by_external_id(self, source: str, external_id: str) -> Track | None:
         stmt = (

@@ -80,8 +80,9 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onSearch = { nav.navigate(TabDest.Search.route) },
                     onAuth = { nav.navigate("auth") },
                     onUpload = { nav.navigate("upload") },
-                    onGenre = { name ->
-                        viewModel.search(name)
+                    onGenre = { genre ->
+                        viewModel.setSearchGenre(genre.id)
+                        viewModel.search(genre.name)
                         nav.navigate(TabDest.Search.route)
                     },
                     onPlay = viewModel::play,
@@ -102,6 +103,7 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onAlbum = { nav.navigate("album/$it") },
                     onExternalSearch = viewModel::searchExternal,
                     onExternalDownload = viewModel::downloadExternal,
+                    onSearchGenre = viewModel::setSearchGenre,
                 )
             }
             composable(TabDest.Collection.route) {
@@ -119,6 +121,7 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onImportUrl = viewModel::setImportUrl,
                     onImportStart = viewModel::startPlaylistImport,
                     onImportDismiss = viewModel::dismissPlaylistImport,
+                    onImportDismissJob = viewModel::dismissImportJob,
                 )
             }
             composable(TabDest.Likes.route) {
@@ -252,6 +255,9 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                 trackTitle = pickerTrack.title,
                 playlists = catalog.playlists,
                 busy = catalog.playlistBusy,
+                newTitle = catalog.playlistNewTitle,
+                onNewTitle = viewModel::setPlaylistNewTitle,
+                onCreate = viewModel::createPlaylistAndAdd,
                 onSelect = viewModel::addToPlaylist,
                 onDismiss = viewModel::closePlaylistPicker,
             )

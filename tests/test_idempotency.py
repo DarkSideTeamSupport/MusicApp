@@ -11,7 +11,7 @@ async def test_upload_init_idempotent(client: AsyncClient, unique_email: str) ->
     headers = await register_and_login(client, unique_email)
     key = str(uuid4())
     payload = {
-        "title": "Song",
+        "title": f"Song {uuid4()}",
         "artist_name": "Artist",
         "mime_type": "audio/mpeg",
         "size_bytes": 2048,
@@ -40,7 +40,12 @@ async def test_like_is_idempotent(client: AsyncClient, app, unique_email: str) -
     init = await client.post(
         "/uploads/track/init",
         headers={**headers, "Idempotency-Key": str(uuid4())},
-        json={"title": "Song", "artist_name": "Artist", "mime_type": "audio/mpeg", "size_bytes": 12},
+        json={
+            "title": f"Song {uuid4()}",
+            "artist_name": "Artist",
+            "mime_type": "audio/mpeg",
+            "size_bytes": 12,
+        },
     )
     track_id = init.json()["upload_id"]
     object_key = init.json()["object_key"]

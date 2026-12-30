@@ -2,7 +2,9 @@ package com.misuc.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -29,6 +32,7 @@ import com.misuc.app.data.model.ExternalCandidate
 import com.misuc.app.data.model.Track
 import com.misuc.app.ui.CatalogState
 import com.misuc.app.ui.components.CoverArt
+import com.misuc.app.ui.components.MisucChip
 import com.misuc.app.ui.components.MisucField
 import com.misuc.app.ui.components.MisucPrimaryButton
 import com.misuc.app.ui.components.TrackRow
@@ -45,8 +49,10 @@ fun SearchScreen(
     onAlbum: (String) -> Unit,
     onExternalSearch: () -> Unit = {},
     onExternalDownload: (ExternalCandidate) -> Unit = {},
+    onSearchGenre: (String?) -> Unit = {},
 ) {
     val popular = remember(state.feed) { state.feed?.tracks.orEmpty().take(8) }
+    val genres = remember(state.feed) { state.feed?.genres.orEmpty() }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -66,6 +72,28 @@ fun SearchScreen(
             leading = { Icon(Icons.Filled.Search, contentDescription = null, tint = MisucColors.Muted) },
             modifier = Modifier.padding(16.dp),
         )
+        if (genres.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 8.dp),
+            ) {
+                item(key = "genre-all") {
+                    MisucChip(
+                        text = "Все жанры",
+                        selected = state.searchGenreId == null,
+                        onClick = { onSearchGenre(null) },
+                    )
+                }
+                items(genres, key = { it.id }) { genre ->
+                    MisucChip(
+                        text = genre.name,
+                        selected = state.searchGenreId == genre.id,
+                        onClick = { onSearchGenre(genre.id) },
+                    )
+                }
+            }
+        }
         if (state.searchQuery.trim().length < 2) {
             LazyColumn {
                 item {

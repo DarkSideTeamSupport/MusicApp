@@ -19,6 +19,7 @@ from app.schemas.external_download import (
     ProviderError,
 )
 from app.services.catalog_write import CatalogWriteService
+from app.services.genre_tagger import assign_genres
 from app.services.sources.licensing import media_block_reason
 from app.services.sources.protocol import RemoteTrack, TrackSource
 from app.services.sources.registry import external_provider_names, get_external_source
@@ -107,17 +108,43 @@ class ExternalDownloadService:
         remote = await source.resolve(payload.remote_id)
         if remote is None or remote.mime_type is None:
             raise ValidationAppError("Track file is not available on external source")
+        return await self.download_remote(
+            user, provider, remote, title=payload.title, artist=payload.artist
+        )
+
+    async def download_remote(
+        self,
+        user: User,
+        provider: str,
+        remote: RemoteTrack,
+        *,
+        title: str | None = None,
+        artist: str | None = None,
+    ) -> ExternalDownloadResult:
+        """Скачивает уже разобранный трек (без повторного resolve) — быстрее для импорта."""
+        if remote.mime_type is None:
+            raise ValidationAppError("Track file is not available on external source")
         reason = media_block_reason(remote, self._settings)
         if reason is not None:
             raise ValidationAppError("Track is not importable", {"reason": reason})
-        title = (payload.title or remote.title)[:200]
-        artist = (payload.artist or remote.artist)[:200]
+        source = get_external_source(self._settings, provider)
+        title = (title or remote.title)[:200]
+        artist = (artist or remote.artist)[:200]
         source_tag = self._source_tag(provider)
         existing = await self._tracks.get_by_external_id(source_tag, remote.remote_id)
         if existing is not None:
             return ExternalDownloadResult(
                 id=existing.id,
                 status=existing.status,
+                title=title,
+                artist=artist,
+                deduplicated=True,
+            )
+        duplicate = await self._tracks.find_duplicate(title, artist)
+        if duplicate is not None:
+            return ExternalDownloadResult(
+                id=duplicate[0],
+                status=duplicate[1],
                 title=title,
                 artist=artist,
                 deduplicated=True,
@@ -177,6 +204,7 @@ class ExternalDownloadService:
         await self._tracks.add(track)
         track.file_key = track_object_key(track.id, audio_ext(mime_type))
         await self._tracks.add_artist_link(track.id, artist_row.id)
+        await assign_genres(self._session, self._tracks, track.id, title, artist)
         return track
 
     async def _invalidate_caches(self) -> None:

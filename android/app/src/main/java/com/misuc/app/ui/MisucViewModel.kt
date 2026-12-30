@@ -8,8 +8,8 @@ import com.misuc.app.data.demo.DemoCatalog
 import com.misuc.app.data.model.Album
 import com.misuc.app.data.model.Artist
 import com.misuc.app.data.model.ExternalCandidate
+import com.misuc.app.data.model.ImportJobUi
 import com.misuc.app.data.model.Playlist
-import com.misuc.app.data.model.PlaylistImportProgress
 import com.misuc.app.data.model.ProviderError
 import com.misuc.app.data.model.HomeFeed
 import com.misuc.app.data.model.SearchHits
@@ -32,6 +32,7 @@ data class CatalogState(
     val likedIds: Set<String> = emptySet(),
     val likedTracks: List<Track> = emptyList(),
     val searchQuery: String = "",
+    val searchGenreId: String? = null,
     val searchHits: SearchHits = SearchHits(),
     val externalCandidates: List<ExternalCandidate> = emptyList(),
     val externalBusy: Boolean = false,
@@ -41,10 +42,11 @@ data class CatalogState(
     val playlists: List<Playlist> = emptyList(),
     val playlistPickerTrack: Track? = null,
     val playlistBusy: Boolean = false,
+    val playlistNewTitle: String = "",
     val playlistMessage: String? = null,
     val importUrl: String = "",
     val importBusy: Boolean = false,
-    val importProgress: PlaylistImportProgress? = null,
+    val imports: List<ImportJobUi> = emptyList(),
     val importMessage: String? = null,
     val error: String? = null,
     val userName: String? = null,
@@ -74,7 +76,8 @@ class MisucViewModel(
     val catalog: StateFlow<CatalogState> = _catalog
     val playerState: StateFlow<PlayerUiState> = player.state
     private var searchJob: Job? = null
-    private var importJob: Job? = null
+    private var importPoller: Job? = null
+    private var pendingImports = 0
 
     init {
         player.bindUrlResolver { track ->
@@ -146,11 +149,21 @@ class MisucViewModel(
             externalMessage = null,
             externalDownloadedIds = emptySet(),
         )
+        launchSearch(query, _catalog.value.searchGenreId, debounce = true)
+    }
+
+    fun setSearchGenre(genreId: String?) {
+        _catalog.value = _catalog.value.copy(searchGenreId = genreId)
+        launchSearch(_catalog.value.searchQuery, genreId, debounce = false)
+    }
+
+    private fun launchSearch(query: String, genreId: String?, debounce: Boolean) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
-            delay(SEARCH_DEBOUNCE_MS)
-            val hits = if (query.trim().length < 2) SearchHits() else repository.search(query)
-            if (_catalog.value.searchQuery == query) {
+            if (debounce) delay(SEARCH_DEBOUNCE_MS)
+            val trimmed = query.trim()
+            val hits = if (trimmed.length < 2) SearchHits() else repository.search(trimmed, genreId)
+            if (_catalog.value.searchQuery == query && _catalog.value.searchGenreId == genreId) {
                 _catalog.value = _catalog.value.copy(searchHits = hits)
             }
         }
@@ -283,61 +296,157 @@ class MisucViewModel(
 
     fun startPlaylistImport() {
         val url = _catalog.value.importUrl.trim()
-        if (url.isEmpty() || _catalog.value.importBusy || _catalog.value.importProgress?.running == true) {
-            return
-        }
-        importJob?.cancel()
-        _catalog.value = _catalog.value.copy(importBusy = true, importMessage = null, importProgress = null)
-        importJob = viewModelScope.launch {
+        if (url.isEmpty() || _catalog.value.importBusy) return
+        val placeholderId = "pending-${pendingImports++}"
+        _catalog.value = _catalog.value.copy(
+            importBusy = true,
+            importUrl = "",
+            importMessage = null,
+            imports = _catalog.value.imports + ImportJobUi(
+                id = placeholderId,
+                title = "Проверяем ссылку…",
+                pending = true,
+            ),
+        )
+        viewModelScope.launch {
             val outcome = runCatching { repository.importPlaylist(url) }
             val started = outcome.getOrNull()
+            _catalog.value = _catalog.value.copy(importBusy = false)
             if (started == null) {
                 _catalog.value = _catalog.value.copy(
-                    importBusy = false,
+                    imports = _catalog.value.imports.filterNot { it.id == placeholderId },
                     importMessage = importFailureMessage(outcome.exceptionOrNull()),
                 )
                 return@launch
             }
             _catalog.value = _catalog.value.copy(
-                importBusy = false,
-                importUrl = "",
-                importProgress = PlaylistImportProgress(
-                    status = "queued",
-                    source = started.source,
-                    title = started.title,
-                    total = started.total,
-                ),
-                importMessage = "Импортируем «${started.title}»",
+                imports = _catalog.value.imports.map { job ->
+                    if (job.id == placeholderId) {
+                        ImportJobUi(
+                            id = started.jobId,
+                            source = started.source,
+                            title = started.title,
+                            total = started.total,
+                            status = "queued",
+                        )
+                    } else {
+                        job
+                    }
+                },
             )
-            pollPlaylistImport(started.jobId)
+            ensureImportPolling()
         }
     }
 
-    private suspend fun pollPlaylistImport(jobId: String) {
-        while (true) {
-            delay(2000)
-            val progress = runCatching { repository.importStatus(jobId) }.getOrNull() ?: continue
-            _catalog.value = _catalog.value.copy(importProgress = progress)
-            if (progress.finished || progress.jobFailed) break
-        }
-        val result = _catalog.value.importProgress
-        val message = when {
-            result == null -> null
-            result.jobFailed -> "Импорт не удался: ${result.error.orEmpty()}".trim()
-            else -> buildString {
-                append("Готово: добавлено ${result.added} из ${result.total}")
-                if (result.skipped > 0) append(", уже были в каталоге: ${result.skipped}")
-                if (result.failed > 0) append(", не найдено: ${result.failed}")
-            }
-        }
-        _catalog.value = _catalog.value.copy(importMessage = message)
-        reloadFeed()
+    fun dismissImportJob(jobId: String) {
+        _catalog.value = _catalog.value.copy(
+            imports = _catalog.value.imports.filterNot { it.id == jobId },
+            importMessage = null,
+        )
     }
 
     fun dismissPlaylistImport() {
-        importJob?.cancel()
-        importJob = null
-        _catalog.value = _catalog.value.copy(importProgress = null, importMessage = null)
+        _catalog.value = _catalog.value.copy(imports = emptyList(), importMessage = null)
+    }
+
+    private fun ensureImportPolling() {
+        if (importPoller?.isActive == true) return
+        importPoller = viewModelScope.launch {
+            while (true) {
+                delay(1500)
+                val active = _catalog.value.imports.filter { it.running && !it.pending }
+                if (active.isEmpty()) break
+                val updates = mutableMapOf<String, com.misuc.app.data.model.PlaylistImportProgress>()
+                for (job in active) {
+                    val progress = runCatching { repository.importStatus(job.id) }.getOrNull() ?: continue
+                    updates[job.id] = progress
+                }
+                if (updates.isEmpty()) continue
+                var newlyFinished = false
+                var lastMessage: String? = null
+                val updatedJobs = _catalog.value.imports.map { job ->
+                    val progress = updates[job.id] ?: return@map job
+                    val done = !progress.running
+                    if (done && !job.notified) {
+                        newlyFinished = true
+                        lastMessage = finishMessage(job.title, progress)
+                    }
+                    job.copy(
+                        status = progress.status,
+                        source = progress.source,
+                        title = progress.title.ifBlank { job.title },
+                        total = progress.total,
+                        done = progress.done,
+                        added = progress.added,
+                        failed = progress.failed,
+                        skipped = progress.skipped,
+                        current = progress.current,
+                        error = progress.error,
+                        notified = job.notified || done,
+                    )
+                }
+                _catalog.value = _catalog.value.copy(
+                    imports = updatedJobs,
+                    importMessage = lastMessage ?: _catalog.value.importMessage,
+                )
+                if (newlyFinished) {
+                    reloadFeed()
+                }
+            }
+        }
+    }
+
+    private fun finishMessage(
+        title: String,
+        progress: com.misuc.app.data.model.PlaylistImportProgress,
+    ): String {
+        if (progress.jobFailed) {
+            return "«$title»: импорт не удался"
+        }
+        return buildString {
+            append("«$title»: добавлено ${progress.added} из ${progress.total}")
+            if (progress.skipped > 0) append(", уже были: ${progress.skipped}")
+            if (progress.failed > 0) append(", не найдено: ${progress.failed}")
+        }
+    }
+
+    fun setPlaylistNewTitle(title: String) {
+        _catalog.value = _catalog.value.copy(playlistNewTitle = title)
+    }
+
+    fun createPlaylistAndAdd() {
+        val title = _catalog.value.playlistNewTitle.trim()
+        val track = _catalog.value.playlistPickerTrack ?: return
+        if (title.length < 2 || _catalog.value.playlistBusy) return
+        _catalog.value = _catalog.value.copy(playlistBusy = true)
+        viewModelScope.launch {
+            val created = runCatching { repository.createPlaylist(title) }
+            val playlist = created.getOrNull()
+            if (playlist == null) {
+                val text = created.exceptionOrNull()?.message.orEmpty()
+                _catalog.value = _catalog.value.copy(
+                    playlistBusy = false,
+                    playlistMessage = when {
+                        text.contains("401") -> "Нужно войти в аккаунт"
+                        text.contains("422") -> "Название плейлиста слишком короткое"
+                        else -> "Не удалось создать плейлист"
+                    },
+                )
+                return@launch
+            }
+            val added = runCatching { repository.addToPlaylist(playlist.id, track.id) }
+            _catalog.value = _catalog.value.copy(
+                playlists = _catalog.value.playlists + playlist,
+                playlistBusy = false,
+                playlistNewTitle = "",
+                playlistPickerTrack = if (added.isSuccess) null else _catalog.value.playlistPickerTrack,
+                playlistMessage = if (added.isSuccess) {
+                    "Добавлено в «${playlist.title}»"
+                } else {
+                    "Плейлист создан, но трек не добавился"
+                },
+            )
+        }
     }
 
     private fun importFailureMessage(error: Throwable?): String {
@@ -443,7 +552,14 @@ class MisucViewModel(
                     onDone(null)
                 }
                 .onFailure {
-                    val message = it.message ?: "Не удалось загрузить трек"
+                    val text = it.message.orEmpty()
+                    val message = when {
+                        text.contains("409") -> "Такой трек уже есть в системе"
+                        text.contains("401") -> "Нужно войти в аккаунт"
+                        text.contains("422") -> "Проверьте формат и размер файла"
+                        text.isNotBlank() && !text.startsWith("HTTP") -> text
+                        else -> "Не удалось загрузить трек"
+                    }
                     _catalog.value = _catalog.value.copy(uploadBusy = false, uploadMessage = message)
                     onDone(message)
                 }

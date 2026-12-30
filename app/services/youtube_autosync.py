@@ -104,14 +104,12 @@ class YoutubeAutoSyncService:
                 if added >= limit:
                     break
                 try:
-                    result = await downloader.download(
+                    result = await downloader.download_remote(
                         owner,
-                        ExternalDownloadRequest(
-                            provider="youtube",
-                            remote_id=remote.remote_id,
-                            title=remote.title,
-                            artist=remote.artist,
-                        ),
+                        "youtube",
+                        remote,
+                        title=remote.title,
+                        artist=remote.artist,
                     )
                 except Exception as exc:  # noqa: BLE001 - пропускаем проблемный ролик
                     logger.warning(

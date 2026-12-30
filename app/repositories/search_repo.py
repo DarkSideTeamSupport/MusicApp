@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -6,13 +8,21 @@ class SearchRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def search_tracks(self, query: str, limit: int) -> list[tuple]:
+    async def search_tracks(
+        self, query: str, limit: int, genre_id: UUID | None = None
+    ) -> list[tuple]:
+        genre_join = (
+            "JOIN track_genres tg ON tg.track_id = t.id AND tg.genre_id = :genre_id"
+            if genre_id is not None
+            else ""
+        )
         stmt = text(
-            """
+            f"""
             SELECT t.id, t.title, t.artist_id, a.name, t.album_id, t.duration_sec,
                    t.likes_count, t.plays_count, t.created_at
             FROM tracks t
             JOIN artists a ON a.id = t.artist_id
+            {genre_join}
             WHERE t.status = 'approved'
               AND (
                     t.title ILIKE :like
@@ -23,9 +33,10 @@ class SearchRepository:
             LIMIT :limit
             """
         )
-        result = await self._session.execute(
-            stmt, {"q": query, "like": f"%{query}%", "limit": limit}
-        )
+        params: dict[str, object] = {"q": query, "like": f"%{query}%", "limit": limit}
+        if genre_id is not None:
+            params["genre_id"] = genre_id
+        result = await self._session.execute(stmt, params)
         return list(result.all())
 
     async def search_artists(self, query: str, limit: int) -> list[tuple]:

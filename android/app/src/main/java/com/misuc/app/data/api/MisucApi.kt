@@ -50,6 +50,7 @@ interface MisucApi {
         @Query("q") query: String,
         @Query("type") type: String = "all",
         @Query("limit") limit: Int = 20,
+        @Query("genre") genre: String? = null,
     ): SearchDto
 
     @GET("recommendations")
@@ -77,6 +78,12 @@ interface MisucApi {
     suspend fun addTrackToPlaylist(
         @Path("id") id: String,
         @Body body: PlaylistTrackAddDto,
+    ): PlaylistDto
+
+    @POST("playlists")
+    suspend fun createPlaylist(
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body body: PlaylistCreateDto,
     ): PlaylistDto
 
     @GET("tracks/{id}")

@@ -10,6 +10,7 @@ import com.misuc.app.data.api.ImportPlaylistRequestDto
 import com.misuc.app.data.api.ImportPlaylistStartDto
 import com.misuc.app.data.api.ImportPlaylistTrackDto
 import com.misuc.app.data.api.MisucApi
+import com.misuc.app.data.api.PlaylistCreateDto
 import com.misuc.app.data.api.PlaylistTrackAddDto
 import com.misuc.app.data.api.RegisterRequestDto
 import com.misuc.app.data.api.TrackUploadCompleteDto
@@ -73,8 +74,10 @@ class MusicRepository(
         else HomeFeed(tracks, artists, albums, genres, fromDemo = false)
     }.getOrElse { DemoCatalog.home() }
 
-    suspend fun search(query: String): SearchHits = runCatching {
-        val dto = api.search(query)
+    suspend fun search(query: String): SearchHits = search(query, null)
+
+    suspend fun search(query: String, genreId: String?): SearchHits = runCatching {
+        val dto = api.search(query, genre = genreId)
         SearchHits(
             tracks = dto.tracks.map { it.toModel() },
             artists = dto.artists.map { it.toModel() },
@@ -133,6 +136,11 @@ class MusicRepository(
 
     suspend fun addToPlaylist(playlistId: String, trackId: String): Playlist =
         api.addTrackToPlaylist(playlistId, PlaylistTrackAddDto(trackId)).toModel()
+
+    suspend fun createPlaylist(title: String): Playlist {
+        val dto = api.createPlaylist(UUID.randomUUID().toString(), PlaylistCreateDto(title.trim()))
+        return dto.toModel()
+    }
 
     suspend fun importPlaylist(url: String): PlaylistImportStart {
         if (!isLoggedIn()) error("Нужно войти, чтобы перенести плейлист")

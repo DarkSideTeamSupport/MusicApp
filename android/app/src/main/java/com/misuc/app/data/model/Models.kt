@@ -107,3 +107,29 @@ data class PlaylistImportProgress(
             else -> source
         }
 }
+
+data class ImportJobUi(
+    val id: String,
+    val source: String = "",
+    val title: String = "",
+    val total: Int = 0,
+    val done: Int = 0,
+    val added: Int = 0,
+    val failed: Int = 0,
+    val skipped: Int = 0,
+    val current: String? = null,
+    val status: String = "queued",
+    val error: String? = null,
+    val pending: Boolean = false,
+    val notified: Boolean = false,
+) {
+    val running: Boolean get() = status == "queued" || status == "running"
+    val jobFailed: Boolean get() = status == "failed"
+    val finished: Boolean get() = status == "done" || status == "failed"
+    val sourceLabel: String
+        get() = when (source) {
+            "spotify" -> "Spotify"
+            "yandex" -> "Яндекс.Музыка"
+            else -> source
+        }
+}

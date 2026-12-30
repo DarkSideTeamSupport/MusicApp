@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cache.keys import search_key
@@ -21,18 +23,21 @@ class SearchService:
         self._settings = settings
         self._search = SearchRepository(session)
 
-    async def search(self, query: str, kind: str, limit: int) -> SearchResponse:
+    async def search(
+        self, query: str, kind: str, limit: int, genre_id: UUID | None = None
+    ) -> SearchResponse:
         normalized = normalize_query(query)
         if len(normalized) < 2:
             raise ValidationAppError("Query is too short")
         limit = clamp_limit(limit)
-        key = search_key(normalized.lower(), kind, None, limit)
+        key = search_key(normalized.lower(), kind, None, limit, str(genre_id) if genre_id else None)
         cached = await self._cache.get(key)
         if cached is not None:
             return SearchResponse.model_validate(cached)
         tracks = artists = albums = []
         if kind in {"all", "track"}:
-            tracks = [track_item_from_row(row) for row in await self._search.search_tracks(normalized, limit)]
+            rows = await self._search.search_tracks(normalized, limit, genre_id)
+            tracks = [track_item_from_row(row) for row in rows]
         if kind in {"all", "artist"}:
             artists = [artist_item_from_row(row) for row in await self._search.search_artists(normalized, limit)]
         if kind in {"all", "album"}:
