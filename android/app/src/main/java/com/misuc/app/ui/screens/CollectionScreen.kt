@@ -110,14 +110,10 @@ fun CollectionScreen(
     }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var awaitingCreate by remember { mutableStateOf(false) }
-    var showPlaylists by remember { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
     var showDownloaded by remember { mutableStateOf(false) }
     val titleFocus = remember { FocusRequester() }
 
-    LaunchedEffect(showCreatePlaylist) {
-        if (showCreatePlaylist) titleFocus.requestFocus()
-    }
     LaunchedEffect(state.playlistBusy, state.collectionPlaylistTitle, awaitingCreate) {
         if (awaitingCreate && !state.playlistBusy && state.collectionPlaylistTitle.isEmpty()) {
             showCreatePlaylist = false
@@ -155,7 +151,6 @@ fun CollectionScreen(
                     modifier = Modifier.padding(start = 8.dp).weight(1f),
                 )
                 IconButton(onClick = {
-                    showPlaylists = true
                     showCreatePlaylist = true
                 }) {
                     Icon(Icons.Filled.Add, contentDescription = "Создать плейлист", tint = MisucColors.Text)
@@ -166,6 +161,56 @@ fun CollectionScreen(
                 IconButton(onClick = onSearch) {
                     Icon(Icons.Filled.Search, contentDescription = "Поиск", tint = MisucColors.Text)
                 }
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MisucColors.Card)
+                    .clickable {
+                        showCreatePlaylist = true
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MisucColors.Gold),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = MisucColors.Ink, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Создать плейлист", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Соберите свои треки в один список", color = MisucColors.Muted, fontSize = 12.sp)
+                }
+            }
+        }
+        if (showCreatePlaylist) {
+            item {
+                CreatePlaylistCard(
+                    title = state.collectionPlaylistTitle,
+                    busy = state.playlistBusy,
+                    loggedIn = state.loggedIn,
+                    message = state.playlistMessage,
+                    focusRequester = titleFocus,
+                    onTitle = onPlaylistTitle,
+                    onCreate = {
+                        awaitingCreate = true
+                        onCreatePlaylist()
+                    },
+                    onAuth = onAuth,
+                    onClose = {
+                        showCreatePlaylist = false
+                        awaitingCreate = false
+                    },
+                )
             }
         }
         item {
@@ -251,7 +296,7 @@ fun CollectionScreen(
                         subtitle = playlistSubtitle(state.playlists),
                         seed = state.playlists.firstOrNull()?.id ?: "playlists",
                         modifier = Modifier.weight(1f),
-                        onClick = { showPlaylists = !showPlaylists },
+                        onClick = { showCreatePlaylist = true },
                     )
                     CollectionTile(
                         title = "Альбомы",
@@ -279,78 +324,56 @@ fun CollectionScreen(
                 }
             }
         }
-        if (showPlaylists || showCreatePlaylist || state.playlists.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Плейлисты", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-                    Text(
-                        if (showCreatePlaylist) "Закрыть" else "Создать",
-                        color = MisucColors.Gold,
-                        modifier = Modifier.clickable { showCreatePlaylist = !showCreatePlaylist },
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Плейлисты", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                Text(
+                    if (showCreatePlaylist) "Закрыть" else "Создать",
+                    color = MisucColors.Gold,
+                    modifier = Modifier.clickable { showCreatePlaylist = !showCreatePlaylist },
+                )
+            }
+        }
+        item {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "create") {
+                    CreatePlaylistTile(
+                        active = showCreatePlaylist,
+                        onClick = { showCreatePlaylist = !showCreatePlaylist },
                     )
                 }
-            }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item(key = "create") {
-                        CreatePlaylistTile(
-                            active = showCreatePlaylist,
-                            onClick = { showCreatePlaylist = !showCreatePlaylist },
+                items(state.playlists, key = { it.id }) { playlist ->
+                    Column(
+                        modifier = Modifier.width(132.dp).clickable { onPlayPlaylist(playlist) },
+                    ) {
+                        CoverArt(seed = playlist.id, size = 132.dp, radius = 18.dp)
+                        Text(
+                            playlist.title,
+                            color = MisucColors.Text,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp),
                         )
-                    }
-                    items(state.playlists, key = { it.id }) { playlist ->
-                        Column(
-                            modifier = Modifier.width(132.dp).clickable { onPlayPlaylist(playlist) },
-                        ) {
-                            CoverArt(seed = playlist.id, size = 132.dp, radius = 18.dp)
-                            Text(
-                                playlist.title,
-                                color = MisucColors.Text,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                            Text("${playlist.trackCount} треков", color = MisucColors.Muted, fontSize = 12.sp)
-                        }
+                        Text("${playlist.trackCount} треков", color = MisucColors.Muted, fontSize = 12.sp)
                     }
                 }
             }
-            if (showCreatePlaylist) {
-                item {
-                    CreatePlaylistCard(
-                        title = state.collectionPlaylistTitle,
-                        busy = state.playlistBusy,
-                        loggedIn = state.loggedIn,
-                        message = state.playlistMessage,
-                        focusRequester = titleFocus,
-                        onTitle = onPlaylistTitle,
-                        onCreate = {
-                            awaitingCreate = true
-                            onCreatePlaylist()
-                        },
-                        onAuth = onAuth,
-                        onClose = {
-                            showCreatePlaylist = false
-                            awaitingCreate = false
-                        },
-                    )
-                }
-            } else if (!state.playlistMessage.isNullOrBlank()) {
-                item {
-                    Text(
-                        state.playlistMessage.orEmpty(),
-                        color = MisucColors.Gold,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                }
+        }
+        if (!showCreatePlaylist && !state.playlistMessage.isNullOrBlank()) {
+            item {
+                Text(
+                    state.playlistMessage.orEmpty(),
+                    color = MisucColors.Gold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
             }
         }
         if (showAlbums) {
@@ -706,6 +729,9 @@ private fun CreatePlaylistCard(
             IconButton(onClick = onClose) {
                 Icon(Icons.Filled.Close, contentDescription = "Закрыть", tint = MisucColors.Muted)
             }
+        }
+        LaunchedEffect(Unit) {
+            focusRequester.requestFocus()
         }
         Spacer(Modifier.height(12.dp))
         MisucField(

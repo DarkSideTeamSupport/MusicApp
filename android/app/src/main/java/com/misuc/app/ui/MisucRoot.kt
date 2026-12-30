@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,6 +54,7 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
     val route = backStack?.destination?.route
     val hideChrome = route == "player" || route == "auth" || route == "upload"
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MisucColors.Ink,
@@ -197,43 +199,11 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                 popEnterTransition = { fadeIn(tween(180)) },
                 popExitTransition = { slideOutVertically(tween(240)) { it / 3 } + fadeOut(tween(160)) },
             ) {
-                val player by viewModel.playerState.collectAsStateWithLifecycle()
-                val sleepTimer by viewModel.sleepTimer.collectAsStateWithLifecycle()
-                val track = player.current
-                val albumTitle = catalog.feed?.albums?.firstOrNull { it.id == track?.albumId }?.title
-                val headerTitle = if (track != null && catalog.waveTracks.any { it.id == track.id }) {
-                    "Моя волна"
-                } else {
-                    "Сейчас играет"
-                }
-                Box(modifier = Modifier.fillMaxSize()) {
-                NowPlayingScreen(
-                    player = player,
-                    progress = viewModel.playerProgress,
-                    liked = track?.id in catalog.likedIds,
-                    albumTitle = albumTitle,
-                    headerTitle = headerTitle,
-                    downloaded = track?.id in catalog.downloadedIds || track?.id?.let(viewModel::isDownloaded) == true,
-                    downloading = track?.id in catalog.downloadingIds,
-                    sleepTimer = sleepTimer,
-                    onClose = { nav.popBackStack() },
-                    onToggle = viewModel::togglePlay,
-                    onNext = viewModel::next,
-                    onPrev = viewModel::previous,
-                    onSeek = viewModel::seek,
-                    onLike = { track?.let(viewModel::toggleLike) },
-                    onDislike = viewModel::dislikeCurrent,
-                    onRepeat = viewModel::toggleRepeat,
-                    onArtist = { track?.artistId?.let { nav.navigate("artist/$it") } },
-                    onAlbum = track?.albumId?.let { albumId -> { nav.navigate("album/$albumId") } },
-                    onMore = { track?.let(viewModel::openMenu) },
-                    onPlayQueueIndex = { index -> viewModel.play(player.queue, index) },
-                    onDownload = viewModel::downloadCurrentTrack,
-                    onSleepEndOfTrack = viewModel::setSleepEndOfTrack,
-                    onStartSleep = viewModel::startSleepTimer,
-                    onStopSleep = viewModel::stopSleepTimer,
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MisucColors.Ink),
                 )
-                }
             }
             composable("profile") {
                 ProfileScreen(
@@ -266,6 +236,44 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onUpload = viewModel::upload,
                 )
             }
+        }
+    }
+        if (route == "player") {
+            val player by viewModel.playerState.collectAsStateWithLifecycle()
+            val sleepTimer by viewModel.sleepTimer.collectAsStateWithLifecycle()
+            val track = player.current
+            val albumTitle = catalog.feed?.albums?.firstOrNull { it.id == track?.albumId }?.title
+            val headerTitle = if (track != null && catalog.waveTracks.any { it.id == track.id }) {
+                "Моя волна"
+            } else {
+                "Сейчас играет"
+            }
+            NowPlayingScreen(
+                player = player,
+                progress = viewModel.playerProgress,
+                liked = track?.id in catalog.likedIds,
+                albumTitle = albumTitle,
+                headerTitle = headerTitle,
+                downloaded = track?.id in catalog.downloadedIds || track?.id?.let(viewModel::isDownloaded) == true,
+                downloading = track?.id in catalog.downloadingIds,
+                sleepTimer = sleepTimer,
+                onClose = { nav.popBackStack() },
+                onToggle = viewModel::togglePlay,
+                onNext = viewModel::next,
+                onPrev = viewModel::previous,
+                onSeek = viewModel::seek,
+                onLike = { track?.let(viewModel::toggleLike) },
+                onDislike = viewModel::dislikeCurrent,
+                onRepeat = viewModel::toggleRepeat,
+                onArtist = { track?.artistId?.let { nav.navigate("artist/$it") } },
+                onAlbum = track?.albumId?.let { albumId -> { nav.navigate("album/$albumId") } },
+                onMore = { track?.let(viewModel::openMenu) },
+                onPlayQueueIndex = { index -> viewModel.play(player.queue, index) },
+                onDownload = viewModel::downloadCurrentTrack,
+                onSleepEndOfTrack = viewModel::setSleepEndOfTrack,
+                onStartSleep = viewModel::startSleepTimer,
+                onStopSleep = viewModel::stopSleepTimer,
+            )
         }
         val updateVersion = catalog.updateVersionName
         if (updateVersion != null) {

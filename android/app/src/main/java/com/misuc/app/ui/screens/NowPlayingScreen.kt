@@ -118,11 +118,15 @@ fun NowPlayingScreen(
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MisucColors.Ink)
-            .systemBarsPadding()
+            .systemBarsPadding(),
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .padding(horizontal = 18.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -299,6 +303,7 @@ fun NowPlayingScreen(
                 }
             }
         }
+    }
     }
 
     if (showQueue) {
