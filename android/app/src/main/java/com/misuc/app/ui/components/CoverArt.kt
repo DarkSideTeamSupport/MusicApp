@@ -41,38 +41,38 @@ fun CoverArt(
             val h = this.size.height
             val accent = if (hash % 2 == 0) MisucColors.GoldSoft else MisucColors.TealSoft
             drawCircle(
-                color = Color.White.copy(alpha = 0.16f),
-                radius = w * 0.42f,
-                center = Offset(w * 0.78f, h * 0.18f),
+                color = Color.White.copy(alpha = 0.18f),
+                radius = w * 0.46f,
+                center = Offset(w * 0.82f, h * 0.16f),
             )
             drawCircle(
-                color = accent.copy(alpha = 0.55f),
+                color = accent.copy(alpha = 0.42f),
                 radius = w * (0.18f + (hash % 7) * 0.02f),
-                center = Offset(w * 0.32f, h * 0.62f),
+                center = Offset(w * 0.28f, h * 0.68f),
             )
             drawArc(
-                color = Color.White.copy(alpha = 0.28f),
+                color = Color.White.copy(alpha = 0.22f),
                 startAngle = (hash % 180).toFloat(),
-                sweepAngle = 140f,
+                sweepAngle = 150f,
                 useCenter = false,
-                topLeft = Offset(w * 0.12f, h * 0.12f),
-                size = Size(w * 0.76f, h * 0.76f),
-                style = Stroke(width = w * 0.045f),
+                topLeft = Offset(w * 0.10f, h * 0.10f),
+                size = Size(w * 0.80f, h * 0.80f),
+                style = Stroke(width = w * 0.04f),
             )
             drawCircle(
-                color = MisucColors.Ink.copy(alpha = 0.28f),
-                radius = w * 0.16f,
-                center = Offset(w * 0.68f, h * 0.70f),
+                color = Color.Black.copy(alpha = 0.28f),
+                radius = w * 0.18f,
+                center = Offset(w * 0.70f, h * 0.74f),
             )
         }
     }
 }
 
 private val palettes = listOf(
-    listOf(Color(0xFF0F766E), Color(0xFF2DD4BF), Color(0xFF134E4A)),
-    listOf(Color(0xFF1F2937), Color(0xFFE4C37A), Color(0xFF3F2E12)),
-    listOf(Color(0xFF0B3D3A), Color(0xFF7DE8DA), Color(0xFF042F2E)),
-    listOf(Color(0xFF3F2E12), Color(0xFFF0D9A6), Color(0xFF1A1408)),
-    listOf(Color(0xFF115E59), Color(0xFF2DD4BF), Color(0xFFE4C37A)),
-    listOf(Color(0xFF111827), Color(0xFF0F766E), Color(0xFF7DE8DA)),
+    listOf(Color(0xFF1B3A4A), Color(0xFF3D7A8C), Color(0xFF0B1C24)),
+    listOf(Color(0xFF3A2414), Color(0xFFC4843A), Color(0xFF1A1008)),
+    listOf(Color(0xFF2A1840), Color(0xFF7A4AA8), Color(0xFF120A1C)),
+    listOf(Color(0xFF163028), Color(0xFF3E8A72), Color(0xFF0A1814)),
+    listOf(Color(0xFF3A1A22), Color(0xFFC45A6A), Color(0xFF18080C)),
+    listOf(Color(0xFF1A2438), Color(0xFF4A6A9A), Color(0xFF0A1018)),
 )

@@ -7,12 +7,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +46,7 @@ fun TrackMenu(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MisucColors.InkElevated,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(Modifier.padding(bottom = 28.dp)) {
             Row(
@@ -47,29 +59,48 @@ fun TrackMenu(
                     Text(track.title, color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                     Text(
                         track.artistName,
-                        color = MisucColors.Gold,
+                        color = MisucColors.Muted,
                         modifier = Modifier.clickable(onClick = onArtist).padding(top = 2.dp),
                     )
                 }
             }
-            MenuItem("Слушать", onPlay)
-            MenuItem(if (liked) "Убрать из любимых" else "Мне нравится", onLike)
-            if (onAddToPlaylist != null) MenuItem("Добавить в плейлист", onAddToPlaylist)
-            MenuItem("Перейти к артисту", onArtist)
-            if (onAlbum != null) MenuItem("Перейти к альбому", onAlbum)
+            MenuItem(Icons.Outlined.PlayArrow, "Слушать", onPlay)
+            if (onAddToPlaylist != null) {
+                MenuItem(Icons.AutoMirrored.Outlined.PlaylistAdd, "Добавить в плейлист", onAddToPlaylist)
+            }
+            MenuItem(
+                if (liked) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                if (liked) "Убрать из любимых" else "Нравится",
+                onLike,
+            )
+            MenuItem(Icons.Outlined.Person, "К артисту", onArtist)
+            if (onAlbum != null) MenuItem(Icons.Outlined.Album, "К альбому", onAlbum)
+            Text(
+                text = "Отмена",
+                color = MisucColors.Text,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onDismiss)
+                    .padding(vertical = 14.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun MenuItem(label: String, onClick: () -> Unit) {
-    Text(
-        text = label,
-        color = MisucColors.Text,
-        fontSize = 16.sp,
+private fun MenuItem(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MisucColors.Text)
+        Spacer(Modifier.width(14.dp))
+        Text(text = label, color = MisucColors.Text, fontSize = 16.sp)
+    }
 }

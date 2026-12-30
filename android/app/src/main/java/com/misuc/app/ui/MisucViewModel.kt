@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-private const val SEARCH_DEBOUNCE_MS = 250L
+private const val SEARCH_DEBOUNCE_MS = 120L
 
 data class CatalogState(
     val loading: Boolean = true,
@@ -34,6 +34,10 @@ data class CatalogState(
     val searchQuery: String = "",
     val searchGenreId: String? = null,
     val searchHits: SearchHits = SearchHits(),
+    val searchBusy: Boolean = false,
+    val waveTracks: List<Track> = emptyList(),
+    val waveBusy: Boolean = false,
+    val collectionPlaylistTitle: String = "",
     val externalCandidates: List<ExternalCandidate> = emptyList(),
     val externalBusy: Boolean = false,
     val externalDownloadingIds: Set<String> = emptySet(),
@@ -133,19 +137,35 @@ class MisucViewModel(
         val demo = feed.fromDemo
         val likes = repository.likes()
         val likedTracks = if (demo) feed.tracks.take(3) else likes
+        val loggedIn = repository.isLoggedIn()
+        val playlists = if (loggedIn && !demo) repository.playlists() else emptyList()
+        val waveTracks = loadWaveTracks(feed, loggedIn)
         _catalog.value = _catalog.value.copy(
             loading = false,
             feed = feed,
             likedTracks = likedTracks,
             likedIds = if (demo) likedTracks.map { it.id }.toSet() else repository.likedIds.value,
-            loggedIn = repository.isLoggedIn(),
+            loggedIn = loggedIn,
             userName = repository.currentName() ?: _catalog.value.userName,
+            playlists = playlists,
+            waveTracks = waveTracks,
         )
     }
 
+    private suspend fun loadWaveTracks(feed: HomeFeed, loggedIn: Boolean): List<Track> {
+        if (loggedIn && !feed.fromDemo) {
+            val recommended = repository.recommendations()
+            if (recommended.isNotEmpty()) return recommended
+        }
+        return feed.tracks.sortedByDescending { it.playsCount }
+    }
+
     fun search(query: String) {
+        val searching = query.trim().length >= 2
         _catalog.value = _catalog.value.copy(
             searchQuery = query,
+            searchBusy = searching,
+            searchHits = if (searching) localHits(query) else SearchHits(),
             externalCandidates = emptyList(),
             externalMessage = null,
             externalDownloadedIds = emptySet(),
@@ -154,8 +174,29 @@ class MisucViewModel(
     }
 
     fun setSearchGenre(genreId: String?) {
-        _catalog.value = _catalog.value.copy(searchGenreId = genreId)
-        launchSearch(_catalog.value.searchQuery, genreId, debounce = false)
+        val query = _catalog.value.searchQuery
+        val searching = query.trim().length >= 2
+        _catalog.value = _catalog.value.copy(
+            searchGenreId = genreId,
+            searchBusy = searching,
+            searchHits = if (searching) localHits(query) else _catalog.value.searchHits,
+        )
+        launchSearch(query, genreId, debounce = false)
+    }
+
+    private fun localHits(query: String): SearchHits {
+        val feed = _catalog.value.feed ?: return DemoCatalog.search(query)
+        val q = query.trim().lowercase()
+        if (q.length < 2) return SearchHits()
+        return SearchHits(
+            tracks = feed.tracks.filter {
+                it.title.lowercase().contains(q) || it.artistName.lowercase().contains(q)
+            },
+            artists = feed.artists.filter { it.name.lowercase().contains(q) },
+            albums = feed.albums.filter {
+                it.title.lowercase().contains(q) || it.artistName.lowercase().contains(q)
+            },
+        )
     }
 
     private fun launchSearch(query: String, genreId: String?, debounce: Boolean) {
@@ -165,7 +206,7 @@ class MisucViewModel(
             val trimmed = query.trim()
             val hits = if (trimmed.length < 2) SearchHits() else repository.search(trimmed, genreId)
             if (_catalog.value.searchQuery == query && _catalog.value.searchGenreId == genreId) {
-                _catalog.value = _catalog.value.copy(searchHits = hits)
+                _catalog.value = _catalog.value.copy(searchHits = hits, searchBusy = false)
             }
         }
     }
@@ -424,7 +465,7 @@ class MisucViewModel(
     fun createPlaylistAndAdd() {
         val title = _catalog.value.playlistNewTitle.trim()
         val track = _catalog.value.playlistPickerTrack ?: return
-        if (title.length < 2 || _catalog.value.playlistBusy) return
+        if (title.isEmpty() || _catalog.value.playlistBusy) return
         _catalog.value = _catalog.value.copy(playlistBusy = true)
         viewModelScope.launch {
             val created = runCatching { repository.createPlaylist(title) }
@@ -501,8 +542,68 @@ class MisucViewModel(
     }
 
     fun playWave() {
-        val tracks = _catalog.value.feed?.tracks.orEmpty()
-        if (tracks.isNotEmpty()) play(tracks, 0)
+        val cached = _catalog.value.waveTracks
+        if (cached.isNotEmpty()) {
+            play(cached, 0)
+            viewModelScope.launch { refreshWave(playAfter = false) }
+            return
+        }
+        viewModelScope.launch { refreshWave(playAfter = true) }
+    }
+
+    private suspend fun refreshWave(playAfter: Boolean) {
+        val feed = _catalog.value.feed ?: return
+        _catalog.value = _catalog.value.copy(waveBusy = true)
+        val tracks = loadWaveTracks(feed, repository.isLoggedIn())
+        _catalog.value = _catalog.value.copy(waveBusy = false, waveTracks = tracks)
+        if (playAfter && tracks.isNotEmpty()) play(tracks, 0)
+    }
+
+    fun setCollectionPlaylistTitle(title: String) {
+        _catalog.value = _catalog.value.copy(collectionPlaylistTitle = title)
+    }
+
+    fun playPlaylist(playlist: Playlist) {
+        viewModelScope.launch {
+            val tracks = repository.playlistTracks(playlist.id)
+            if (tracks.isEmpty()) {
+                _catalog.value = _catalog.value.copy(playlistMessage = "В плейлисте пока нет треков")
+            } else {
+                play(tracks, 0)
+            }
+        }
+    }
+
+    fun createNamedPlaylist() {
+        val title = _catalog.value.collectionPlaylistTitle.trim()
+        if (title.isEmpty() || _catalog.value.playlistBusy) return
+        if (!_catalog.value.loggedIn) {
+            _catalog.value = _catalog.value.copy(playlistMessage = "Нужно войти в аккаунт")
+            return
+        }
+        _catalog.value = _catalog.value.copy(playlistBusy = true)
+        viewModelScope.launch {
+            val created = runCatching { repository.createPlaylist(title) }
+            val playlist = created.getOrNull()
+            if (playlist == null) {
+                val text = created.exceptionOrNull()?.message.orEmpty()
+                _catalog.value = _catalog.value.copy(
+                    playlistBusy = false,
+                    playlistMessage = when {
+                        text.contains("401") -> "Нужно войти в аккаунт"
+                        text.contains("422") -> "Проверьте название плейлиста"
+                        else -> "Не удалось создать плейлист"
+                    },
+                )
+                return@launch
+            }
+            _catalog.value = _catalog.value.copy(
+                playlists = listOf(playlist) + _catalog.value.playlists.filterNot { it.id == playlist.id },
+                playlistBusy = false,
+                collectionPlaylistTitle = "",
+                playlistMessage = "Плейлист «${playlist.title}» создан",
+            )
+        }
     }
 
     fun togglePlay() = player.toggle()

@@ -105,6 +105,7 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onExternalSearch = viewModel::searchExternal,
                     onExternalDownload = viewModel::downloadExternal,
                     onSearchGenre = viewModel::setSearchGenre,
+                    onPlayPlaylist = viewModel::playPlaylist,
                 )
             }
             composable(TabDest.Collection.route) {
@@ -123,6 +124,9 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onImportStart = viewModel::startPlaylistImport,
                     onImportDismiss = viewModel::dismissPlaylistImport,
                     onImportDismissJob = viewModel::dismissImportJob,
+                    onPlaylistTitle = viewModel::setCollectionPlaylistTitle,
+                    onCreatePlaylist = viewModel::createNamedPlaylist,
+                    onPlayPlaylist = viewModel::playPlaylist,
                 )
             }
             composable(TabDest.Likes.route) {

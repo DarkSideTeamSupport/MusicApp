@@ -97,6 +97,14 @@ data class PlaylistDto(
     fun toModel() = Playlist(id = id, title = title)
 }
 
+data class PlaylistDetailDto(
+    val id: String,
+    val title: String,
+    val tracks: List<TrackDto> = emptyList(),
+) {
+    fun toModel() = Playlist(id = id, title = title, trackCount = tracks.size)
+}
+
 data class PlaylistTrackAddDto(
     @SerializedName("track_id") val trackId: String,
 )

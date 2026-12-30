@@ -1,8 +1,6 @@
 package com.misuc.app.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,20 +20,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +40,7 @@ import com.misuc.app.ui.CatalogState
 import com.misuc.app.ui.components.CoverArt
 import com.misuc.app.ui.components.MisucChip
 import com.misuc.app.ui.components.TrackRow
+import com.misuc.app.ui.components.VinylArt
 import com.misuc.app.ui.theme.MisucColors
 
 @Composable
@@ -76,12 +69,13 @@ fun HomeScreen(
             .background(MisucColors.Ink),
         contentPadding = PaddingValues(bottom = 28.dp),
     ) {
-        item { WaveHeader(state, onUpload, onSearch, onAuth) }
-        item { WaveHero(trackCount = tracks.size, onPlayWave = onPlayWave) }
+        item { WaveHeader(state, onUpload, onAuth) }
+        item { WaveHero(waveBusy = state.waveBusy, onPlayWave = onPlayWave) }
         if (genres.isNotEmpty()) {
+            item { SectionTitle("Жанры") }
             item {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(genres, key = { it.id }) { genre ->
@@ -91,11 +85,11 @@ fun HomeScreen(
             }
         }
         if (trending.isNotEmpty()) {
-            item { SectionTitle("В тренде") }
+            item { SectionHeader("В тренде", "Смотреть все", onSearch) }
             item {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(trending, key = { it.id }) { track ->
                         TrendingCard(
@@ -108,13 +102,13 @@ fun HomeScreen(
             }
         }
         if (artists.isNotEmpty()) {
-            item { SectionTitle("Артисты") }
+            item { SectionTitle("Популярные артисты") }
             item {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(artists) { artist -> ArtistTile(artist) { onArtist(artist.id) } }
+                    items(artists, key = { it.id }) { artist -> ArtistTile(artist) { onArtist(artist.id) } }
                 }
             }
         }
@@ -125,7 +119,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(albums) { album -> AlbumTile(album) { onAlbum(album.id) } }
+                    items(albums, key = { it.id }) { album -> AlbumTile(album) { onAlbum(album.id) } }
                 }
             }
         }
@@ -147,132 +141,113 @@ fun HomeScreen(
 private fun WaveHeader(
     state: CatalogState,
     onUpload: () -> Unit,
-    onSearch: () -> Unit,
     onAuth: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+            .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("Волна", color = MisucColors.Text, fontWeight = FontWeight.Black, fontSize = 28.sp)
-            Text("Поток под твой вкус", color = MisucColors.Muted, fontSize = 12.sp)
-        }
-        IconButton(onClick = onUpload) {
-            Icon(Icons.Filled.CloudUpload, contentDescription = "Загрузить", tint = MisucColors.Teal)
-        }
-        IconButton(onClick = onSearch) {
-            Icon(Icons.Filled.Search, contentDescription = "Поиск", tint = MisucColors.Text)
-        }
+        Text(
+            "MISUC",
+            color = MisucColors.Text,
+            fontWeight = FontWeight.Black,
+            fontSize = 18.sp,
+            letterSpacing = 1.4.sp,
+            modifier = Modifier.weight(1f).clickable(onClick = onAuth),
+        )
         Text(
             text = state.userName ?: "Войти",
-            color = MisucColors.Teal,
-            fontWeight = FontWeight.SemiBold,
+            color = MisucColors.Muted,
             fontSize = 13.sp,
             modifier = Modifier
                 .clip(RoundedCornerShape(14.dp))
-                .background(MisucColors.Teal.copy(alpha = 0.10f))
                 .clickable(onClick = onAuth)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
         )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onUpload),
+            contentAlignment = Alignment.Center,
+        ) {
+            VinylArt(size = 28.dp)
+        }
     }
 }
 
 @Composable
-private fun WaveHero(trackCount: Int, onPlayWave: () -> Unit) {
+private fun WaveHero(waveBusy: Boolean, onPlayWave: () -> Unit) {
     Box(
         modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 8.dp)
             .fillMaxWidth()
-            .height(176.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(MisucColors.InkElevated)
-            .border(1.dp, MisucColors.Hairline, RoundedCornerShape(28.dp))
-            .clickable(onClick = onPlayWave),
+            .height(280.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                color = MisucColors.Teal.copy(alpha = 0.12f),
-                radius = size.minDimension * 0.62f,
-                center = Offset(size.width * 0.95f, size.height * 0.05f),
-            )
-            drawCircle(
-                color = MisucColors.Gold.copy(alpha = 0.10f),
-                radius = size.minDimension * 0.45f,
-                center = Offset(size.width * 0.82f, size.height * 1.0f),
-            )
-            val bars = floatArrayOf(0.35f, 0.7f, 0.5f, 0.95f, 0.6f, 1f, 0.45f, 0.75f, 0.3f)
-            val barWidth = 4.dp.toPx()
-            val gap = 5.dp.toPx()
-            val baseY = size.height * 0.86f
-            val maxHeight = size.height * 0.5f
-            bars.forEachIndexed { index, fraction ->
-                val barHeight = maxHeight * fraction
-                drawRoundRect(
-                    color = MisucColors.Teal.copy(alpha = 0.55f),
-                    topLeft = Offset(barWidth * 2 + index * (barWidth + gap), baseY - barHeight),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(barWidth / 2f),
-                )
-            }
-        }
+        VinylArt(
+            size = 230.dp,
+            spinning = waveBusy,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.Center,
+                .align(Alignment.CenterStart)
+                .padding(end = 120.dp),
         ) {
+            Text("Волна", color = MisucColors.Text, fontWeight = FontWeight.Black, fontSize = 40.sp)
             Text(
-                "МОЯ ВОЛНА",
-                color = MisucColors.Teal,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.6.sp,
+                "Поток музыки\nдля твоего настроения",
+                color = MisucColors.Muted,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(top = 8.dp, bottom = 18.dp),
             )
-            Spacer(Modifier.height(8.dp))
-            Text("Персональный поток", color = MisucColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.height(6.dp))
-            Text("$trackCount треков в каталоге", color = MisucColors.Muted, fontSize = 13.sp)
-            Spacer(Modifier.height(14.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MisucColors.Teal)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(MisucColors.Gold)
                     .clickable(onClick = onPlayWave)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Icon(
-                    Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = MisucColors.Ink,
-                    modifier = Modifier.size(18.dp),
-                )
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MisucColors.Ink, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Слушать", color = MisucColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    if (waveBusy) "Запускаем…" else "Слушать волну",
+                    color = MisucColors.Ink,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                )
             }
         }
     }
 }
 
+@Composable
+private fun SectionHeader(title: String, action: String, onAction: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+        Text(action, color = MisucColors.Muted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = onAction))
+    }
+}
 
 @Composable
 private fun TrendingCard(track: Track, rank: Int, onPlay: () -> Unit) {
-    Column(modifier = Modifier.width(136.dp).clickable(onClick = onPlay)) {
+    Column(modifier = Modifier.width(132.dp).clickable(onClick = onPlay)) {
         Box {
-            CoverArt(seed = track.id, size = 136.dp, radius = 20.dp)
+            CoverArt(seed = track.id, size = 132.dp, radius = 18.dp)
             Text(
                 text = rank.toString(),
-                color = MisucColors.Ink,
+                color = MisucColors.Text,
                 fontWeight = FontWeight.Black,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .padding(8.dp)
-                    .clip(CircleShape)
-                    .background(MisucColors.Gold)
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                fontSize = 22.sp,
+                modifier = Modifier.padding(10.dp),
             )
         }
         Text(
@@ -320,17 +295,16 @@ private fun AlbumTile(album: Album, onClick: () -> Unit) {
 private fun ArtistTile(artist: Artist, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(96.dp).clickable(onClick = onClick),
+        modifier = Modifier.width(78.dp).clickable(onClick = onClick),
     ) {
-        CoverArt(seed = artist.id, size = 92.dp, radius = 46.dp)
+        CoverArt(seed = artist.id, size = 72.dp, radius = 36.dp)
         Text(
             artist.name,
             color = MisucColors.Text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp),
-            fontSize = 13.sp,
+            fontSize = 12.sp,
         )
     }
 }
-

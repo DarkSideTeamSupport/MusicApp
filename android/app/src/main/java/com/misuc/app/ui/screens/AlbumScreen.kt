@@ -4,8 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,38 +64,42 @@ fun AlbumScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(MisucColors.InkElevated, MisucColors.Ink)))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF24180E), MisucColors.Ink)))
                     .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+                IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = MisucColors.Text)
                 }
-                CoverArt(seed = albumId, size = 228.dp, radius = 22.dp)
-                Text(
-                    album?.title ?: "Альбом",
-                    color = MisucColors.Text,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                Text(
-                    album?.artistName ?: "",
-                    color = MisucColors.Gold,
-                    modifier = Modifier
-                        .clickable { album?.artistId?.let(onArtist) }
-                        .padding(top = 6.dp),
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(top = 18.dp, bottom = 8.dp)
-                        .size(68.dp)
-                        .clip(CircleShape)
-                        .background(MisucColors.Gold)
-                        .clickable { if (tracks.isNotEmpty()) onPlay(tracks, 0) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = "Слушать", tint = MisucColors.Ink, modifier = Modifier.size(34.dp))
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CoverArt(seed = albumId, size = 240.dp, radius = 24.dp)
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            album?.title ?: "Альбом",
+                            color = MisucColors.Text,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Black,
+                        )
+                        Text(
+                            album?.artistName ?: "",
+                            color = MisucColors.Muted,
+                            modifier = Modifier
+                                .clickable { album?.artistId?.let(onArtist) }
+                                .padding(top = 4.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(MisucColors.Gold)
+                            .clickable { if (tracks.isNotEmpty()) onPlay(tracks, 0) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = "Слушать", tint = MisucColors.Ink, modifier = Modifier.size(30.dp))
+                    }
                 }
             }
         }

@@ -1,7 +1,6 @@
 package com.misuc.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,7 +8,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,8 +28,7 @@ fun MisucChip(
         fontSize = 14.sp,
         modifier = modifier
             .clip(shape)
-            .background(if (selected) MisucColors.Teal else MisucColors.Card)
-            .border(1.dp, if (selected) Color.Transparent else MisucColors.Hairline, shape)
+            .background(if (selected) MisucColors.Gold else MisucColors.Card)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 9.dp),
     )

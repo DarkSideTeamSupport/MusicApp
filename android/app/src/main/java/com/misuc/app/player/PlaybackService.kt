@@ -53,10 +53,10 @@ class PlaybackService : MediaSessionService() {
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(
-                        15_000,
-                        60_000,
-                        1_000,
-                        2_000,
+                        8_000,
+                        40_000,
+                        250,
+                        500,
                     )
                     .build(),
             )

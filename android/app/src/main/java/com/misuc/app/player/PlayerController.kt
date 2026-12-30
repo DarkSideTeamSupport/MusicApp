@@ -102,7 +102,9 @@ class PlayerController(context: Context) {
         if (tracks.isEmpty()) return
         val index = startIndex.coerceIn(0, tracks.lastIndex)
         _state.value = _state.value.copy(queue = tracks, index = index)
-        val items = tracks.map { track -> mediaItem(track, urlFor(track)) }
+        val items = tracks.mapIndexed { itemIndex, track ->
+            mediaItem(track, urlFor(track), withArtwork = itemIndex == index)
+        }
         lastStartedUrl = urlFor(tracks[index])
         withController { player ->
             player.setMediaItems(items, index, 0L)
@@ -199,21 +201,21 @@ class PlayerController(context: Context) {
         }
     }
 
-    private fun mediaItem(track: Track?, url: String): MediaItem {
+    private fun mediaItem(track: Track?, url: String, withArtwork: Boolean = true): MediaItem {
         val seed = track?.id ?: url
         val extras = Bundle().apply { putString(EXTRA_TRACK_ID, track?.id) }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(track?.title ?: "MISUC")
+            .setArtist(track?.artistName ?: "")
+            .setDisplayTitle(track?.title ?: "MISUC")
+            .setExtras(extras)
+        if (withArtwork) {
+            metadata.setArtworkData(CoverArtwork.artwork(seed), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+        }
         return MediaItem.Builder()
             .setUri(url)
             .setMediaId(track?.id ?: url)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(track?.title ?: "MISUC")
-                    .setArtist(track?.artistName ?: "")
-                    .setDisplayTitle(track?.title ?: "MISUC")
-                    .setArtworkData(CoverArtwork.artwork(seed), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-                    .setExtras(extras)
-                    .build(),
-            )
+            .setMediaMetadata(metadata.build())
             .build()
     }
 

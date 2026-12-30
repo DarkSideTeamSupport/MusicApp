@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -25,16 +27,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.misuc.app.data.model.ExternalCandidate
+import com.misuc.app.data.model.Playlist
 import com.misuc.app.data.model.Track
 import com.misuc.app.ui.CatalogState
 import com.misuc.app.ui.components.CoverArt
 import com.misuc.app.ui.components.MisucChip
 import com.misuc.app.ui.components.MisucField
-import com.misuc.app.ui.components.MisucPrimaryButton
 import com.misuc.app.ui.components.TrackRow
 import com.misuc.app.ui.theme.MisucColors
 
@@ -50,6 +53,7 @@ fun SearchScreen(
     onExternalSearch: () -> Unit = {},
     onExternalDownload: (ExternalCandidate) -> Unit = {},
     onSearchGenre: (String?) -> Unit = {},
+    onPlayPlaylist: (Playlist) -> Unit = {},
 ) {
     val popular = remember(state.feed) { state.feed?.tracks.orEmpty().take(8) }
     val genres = remember(state.feed) { state.feed?.genres.orEmpty() }
@@ -58,53 +62,36 @@ fun SearchScreen(
             .fillMaxSize()
             .background(MisucColors.Ink),
     ) {
-        Text(
-            "Поиск",
-            color = MisucColors.Text,
-            fontWeight = FontWeight.Black,
-            fontSize = 30.sp,
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
-        )
         MisucField(
             value = state.searchQuery,
             onValueChange = onQuery,
-            placeholder = "Трек, артист, альбом",
+            placeholder = "Трек, артист, альбом…",
             leading = { Icon(Icons.Filled.Search, contentDescription = null, tint = MisucColors.Muted) },
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
-        if (genres.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 8.dp),
-            ) {
-                item(key = "genre-all") {
-                    MisucChip(
-                        text = "Все жанры",
-                        selected = state.searchGenreId == null,
-                        onClick = { onSearchGenre(null) },
-                    )
-                }
-                items(genres, key = { it.id }) { genre ->
-                    MisucChip(
-                        text = genre.name,
-                        selected = state.searchGenreId == genre.id,
-                        onClick = { onSearchGenre(genre.id) },
-                    )
-                }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(bottom = 8.dp),
+        ) {
+            item(key = "genre-all") {
+                MisucChip(
+                    text = "Все",
+                    selected = state.searchGenreId == null,
+                    onClick = { onSearchGenre(null) },
+                )
+            }
+            items(genres, key = { it.id }) { genre ->
+                MisucChip(
+                    text = genre.name,
+                    selected = state.searchGenreId == genre.id,
+                    onClick = { onSearchGenre(genre.id) },
+                )
             }
         }
         if (state.searchQuery.trim().length < 2) {
             LazyColumn {
-                item {
-                    Text(
-                        "Популярное сейчас",
-                        color = MisucColors.Text,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                }
+                item { SectionTitle("Популярное сейчас") }
                 items(popular, key = { it.id }) { track ->
                     TrackRow(
                         track = track,
@@ -115,12 +102,60 @@ fun SearchScreen(
                         onMore = { onMore(track) },
                     )
                 }
+                item { ExternalBlock(state, onExternalSearch, onExternalDownload) }
+                if (state.playlists.isNotEmpty()) {
+                    item { SectionTitle("Плейлисты") }
+                    item {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(state.playlists, key = { it.id }) { playlist ->
+                                Column(
+                                    modifier = Modifier
+                                        .width(132.dp)
+                                        .clickable { onPlayPlaylist(playlist) },
+                                ) {
+                                    CoverArt(seed = playlist.id, size = 132.dp, radius = 18.dp)
+                                    Text(
+                                        playlist.title,
+                                        color = MisucColors.Text,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(top = 8.dp),
+                                    )
+                                    Text(
+                                        "${playlist.trackCount} треков",
+                                        color = MisucColors.Muted,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         } else {
             val hits = state.searchHits
             val nothingFound = hits.tracks.isEmpty() && hits.artists.isEmpty() && hits.albums.isEmpty()
             LazyColumn {
-                if (nothingFound) {
+                if (state.searchBusy) {
+                    item {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = MisucColors.Gold,
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("Ищем…", color = MisucColors.Muted, fontSize = 13.sp)
+                        }
+                    }
+                }
+                if (nothingFound && !state.searchBusy) {
                     item {
                         Text(
                             "В каталоге ничего не найдено",
@@ -129,7 +164,7 @@ fun SearchScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
-                } else {
+                } else if (!nothingFound) {
                     item { SectionTitle("Треки") }
                     items(hits.tracks, key = { it.id }) { track ->
                         val list = hits.tracks
@@ -192,12 +227,6 @@ private fun ExternalBlock(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Text(
-            "Если трека нет в каталоге — можно найти и скачать его с YouTube",
-            color = MisucColors.Muted,
-            fontSize = 13.sp,
-        )
-        Spacer(Modifier.height(10.dp))
         if (state.externalBusy) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(
@@ -206,14 +235,22 @@ private fun ExternalBlock(
                     strokeWidth = 2.dp,
                 )
                 Spacer(Modifier.width(10.dp))
-                Text("Ищем на YouTube…", color = MisucColors.Muted, fontSize = 13.sp)
+                Text("Ищем в интернете…", color = MisucColors.Muted, fontSize = 13.sp)
             }
         } else {
-            MisucPrimaryButton(
-                text = "Найти в интернете",
-                onClick = onExternalSearch,
-                enabled = !state.externalBusy,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MisucColors.Card)
+                    .clickable(onClick = onExternalSearch)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Public, contentDescription = null, tint = MisucColors.Teal)
+                Spacer(Modifier.width(10.dp))
+                Text("Найти в интернете", color = MisucColors.Text, fontWeight = FontWeight.SemiBold)
+            }
         }
         state.externalMessage?.let { message ->
             Spacer(Modifier.height(10.dp))
@@ -240,35 +277,11 @@ private fun ExternalBlock(
                     )
                 }
                 when {
-                    isDownloading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = MisucColors.Teal,
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "Скачивается…",
-                            color = MisucColors.Teal,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    done -> Text(
-                        "Добавлено",
-                        color = MisucColors.Gold,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    else -> Text(
-                        "Скачать",
-                        color = MisucColors.Teal,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    isDownloading -> Text("Скачивается…", color = MisucColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    done -> Text("Добавлено", color = MisucColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    else -> Text("Скачать", color = MisucColors.Teal, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
 }
-

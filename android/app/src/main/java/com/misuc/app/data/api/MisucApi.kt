@@ -74,6 +74,9 @@ interface MisucApi {
         @Query("limit") limit: Int = 50,
     ): CursorPageDto<PlaylistDto>
 
+    @GET("playlists/{id}")
+    suspend fun playlist(@Path("id") id: String): PlaylistDetailDto
+
     @POST("playlists/{id}/tracks")
     suspend fun addTrackToPlaylist(
         @Path("id") id: String,

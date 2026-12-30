@@ -65,7 +65,7 @@ fun PlaylistPicker(
                 MisucPrimaryButton(
                     text = if (busy) "Создаём…" else "Создать и добавить",
                     onClick = onCreate,
-                    enabled = !busy && newTitle.trim().length >= 2,
+                    enabled = !busy && newTitle.trim().isNotEmpty(),
                 )
                 Spacer(Modifier.height(12.dp))
                 if (playlists.isEmpty()) {
@@ -111,3 +111,4 @@ fun PlaylistPicker(
         },
     )
 }
+

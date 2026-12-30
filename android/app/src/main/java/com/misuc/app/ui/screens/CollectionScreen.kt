@@ -1,9 +1,12 @@
 package com.misuc.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,14 +16,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -40,8 +46,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.misuc.app.data.model.ImportJobUi
+import com.misuc.app.data.model.Playlist
 import com.misuc.app.data.model.Track
 import com.misuc.app.ui.CatalogState
+import com.misuc.app.ui.components.CoverArt
 import com.misuc.app.ui.components.MisucField
 import com.misuc.app.ui.components.MisucPrimaryButton
 import com.misuc.app.ui.components.TrackRow
@@ -63,16 +71,20 @@ fun CollectionScreen(
     onImportStart: () -> Unit = {},
     onImportDismiss: () -> Unit = {},
     onImportDismissJob: (String) -> Unit = {},
+    onPlaylistTitle: (String) -> Unit = {},
+    onCreatePlaylist: () -> Unit = {},
+    onPlayPlaylist: (Playlist) -> Unit = {},
 ) {
     val tracks = state.feed?.tracks.orEmpty()
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MisucColors.Ink),
+        contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -82,60 +94,139 @@ fun CollectionScreen(
                     fontSize = 30.sp,
                     modifier = Modifier.padding(start = 8.dp).weight(1f),
                 )
-                IconButton(onClick = onUpload) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = "Загрузить", tint = MisucColors.Teal)
+                IconButton(onClick = onSearch) {
+                    Icon(Icons.Filled.Search, contentDescription = "Поиск", tint = MisucColors.Text)
                 }
                 IconButton(onClick = onAuth) {
                     Icon(Icons.Filled.Person, contentDescription = "Профиль", tint = MisucColors.Text)
                 }
-                IconButton(onClick = onSearch) {
-                    Icon(Icons.Filled.Search, contentDescription = "Поиск", tint = MisucColors.Text)
-                }
             }
         }
         item {
-            Column(
+            Box(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
+                    .height(148.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.horizontalGradient(listOf(MisucColors.TealDeep, MisucColors.Teal, MisucColors.Gold)))
+                    .background(Brush.linearGradient(listOf(MisucColors.Card, ColorHero)))
                     .clickable(onClick = onPlayWave)
-                    .padding(20.dp),
+                    .padding(18.dp),
             ) {
-                Text("Моя волна по коллекции", color = MisucColors.Ink, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MisucColors.Ink)
-                    Text("Коллекция", color = MisucColors.Ink, fontWeight = FontWeight.Black, fontSize = 22.sp)
+                Column(modifier = Modifier.align(Alignment.CenterStart).padding(end = 72.dp)) {
+                    Text("Моя музыка", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Text("в одном месте", color = MisucColors.Muted, modifier = Modifier.padding(top = 4.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MisucColors.Gold)
+                        .clickable(onClick = onPlayWave),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = "Слушать", tint = MisucColors.Ink)
                 }
             }
-            Text(
-                "У вашей музыки есть цвет",
-                color = MisucColors.Muted,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            )
         }
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Плейлисты", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                Text("Смотреть все", color = MisucColors.Muted, fontSize = 13.sp)
+            }
+        }
+        item {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "create") {
+                    Column(
+                        modifier = Modifier
+                            .width(112.dp)
+                            .height(148.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .border(1.dp, MisucColors.Hairline, RoundedCornerShape(20.dp))
+                            .background(MisucColors.Card)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = MisucColors.Text, modifier = Modifier.size(28.dp))
+                        Text("Создать\nплейлист", color = MisucColors.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+                items(state.playlists, key = { it.id }) { playlist ->
+                    Column(
+                        modifier = Modifier.width(132.dp).clickable { onPlayPlaylist(playlist) },
+                    ) {
+                        CoverArt(seed = playlist.id, size = 132.dp, radius = 18.dp)
+                        Text(
+                            playlist.title,
+                            color = MisucColors.Text,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        Text("${playlist.trackCount} треков", color = MisucColors.Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        item {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                MisucField(
+                    value = state.collectionPlaylistTitle,
+                    onValueChange = onPlaylistTitle,
+                    placeholder = "Название плейлиста",
+                )
+                Spacer(Modifier.height(10.dp))
+                MisucPrimaryButton(
+                    text = if (state.playlistBusy) "Создаём…" else "Создать плейлист",
+                    onClick = onCreatePlaylist,
+                    enabled = !state.playlistBusy && state.collectionPlaylistTitle.trim().isNotEmpty(),
+                )
+                if (!state.loggedIn) {
+                    Text(
+                        "Чтобы сохранять плейлисты, войдите в аккаунт",
+                        color = MisucColors.Muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 8.dp).clickable(onClick = onAuth),
+                    )
+                }
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MisucColors.Card)
                     .clickable(onClick = onLikes)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Brush.linearGradient(listOf(MisucColors.Heart, MisucColors.Gold))),
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MisucColors.Heart.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = MisucColors.Text, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = MisucColors.Heart)
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Мне нравится", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    Text("${state.likedTracks.size} треков", color = MisucColors.Muted)
+                    Text("Мне нравится", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("${state.likedTracks.size} треков", color = MisucColors.Muted, fontSize = 13.sp)
                 }
             }
         }
@@ -148,19 +239,19 @@ fun CollectionScreen(
                     .background(MisucColors.Card)
                     .padding(16.dp),
             ) {
-                Text("Перенести плейлист", color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text(
-                    "Ссылка на плейлист Spotify или Яндекс.Музыки. Можно добавить сразу несколько — качаются в фоне",
-                    color = MisucColors.Muted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Link, contentDescription = null, tint = MisucColors.Gold)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Импорт по ссылке", color = MisucColors.Text, fontWeight = FontWeight.Bold)
+                        Text("Spotify · Яндекс Музыка", color = MisucColors.Muted, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 MisucField(
                     value = state.importUrl,
                     onValueChange = onImportUrl,
                     placeholder = "https://open.spotify.com/playlist/…",
-                    modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(10.dp))
                 MisucPrimaryButton(
@@ -172,12 +263,7 @@ fun CollectionScreen(
                     ImportJobRow(job = job, onDismiss = { onImportDismissJob(job.id) })
                 }
                 state.importMessage?.let { message ->
-                    Text(
-                        message,
-                        color = MisucColors.Gold,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                    Text(message, color = MisucColors.Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                 }
                 if (state.imports.isNotEmpty()) {
                     TextButton(onClick = onImportDismiss) {
@@ -186,6 +272,17 @@ fun CollectionScreen(
                 }
             }
         }
+        item {
+            Text(
+                "Загрузить трек",
+                color = MisucColors.Gold,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clickable(onClick = onUpload),
+            )
+        }
+        item { SectionTitle("Каталог") }
         items(tracks, key = { it.id }) { track ->
             TrackRow(
                 track = track,
@@ -199,6 +296,8 @@ fun CollectionScreen(
     }
 }
 
+private val ColorHero = androidx.compose.ui.graphics.Color(0xFF1A2830)
+
 @Composable
 private fun ImportJobRow(job: ImportJobUi, onDismiss: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -206,14 +305,14 @@ private fun ImportJobRow(job: ImportJobUi, onDismiss: () -> Unit) {
             if (job.running) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
-                    color = MisucColors.Teal,
+                    color = MisucColors.Gold,
                     strokeWidth = 2.dp,
                 )
             } else {
                 Icon(
                     imageVector = if (job.jobFailed) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
                     contentDescription = null,
-                    tint = if (job.jobFailed) MisucColors.Heart else MisucColors.Teal,
+                    tint = if (job.jobFailed) MisucColors.Heart else MisucColors.Gold,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -243,7 +342,7 @@ private fun ImportJobRow(job: ImportJobUi, onDismiss: () -> Unit) {
             LinearProgressIndicator(
                 progress = { (job.done.toFloat() / job.total).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp),
-                color = MisucColors.Teal,
+                color = MisucColors.Gold,
                 trackColor = MisucColors.InkElevated,
             )
             job.current?.takeIf { it.isNotBlank() }?.let { current ->

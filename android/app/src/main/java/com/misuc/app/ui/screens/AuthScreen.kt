@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -31,7 +32,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.misuc.app.ui.components.GlassPanel
 import com.misuc.app.ui.components.MisucField
 import com.misuc.app.ui.components.MisucPrimaryButton
 import com.misuc.app.ui.components.ScreenBackground
@@ -54,6 +54,7 @@ fun AuthScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .systemBarsPadding()
                 .imePadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
@@ -69,12 +70,12 @@ fun AuthScreen(
             ) {
                 Text(
                     "MISUC",
-                    color = MisucColors.Gold,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    letterSpacing = 3.sp,
+                    color = MisucColors.Text,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 16.sp,
+                    letterSpacing = 1.6.sp,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(18.dp))
                 Text(
                     if (registerMode) "Создайте аккаунт" else "С возвращением",
                     color = MisucColors.Text,
@@ -83,72 +84,70 @@ fun AuthScreen(
                     lineHeight = 38.sp,
                 )
                 Text(
-                    if (registerMode) "Загружайте треки и собирайте свою волну" else "Войдите, чтобы продолжить слушать",
+                    if (registerMode) "Загружайте треки и собирайте свою волну" else "Войдите, чтобы продолжить",
                     color = MisucColors.Muted,
                     fontSize = 15.sp,
                     modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
                 )
-                GlassPanel(modifier = Modifier.fillMaxWidth(), radius = 28.dp) {
-                    Column(Modifier.padding(18.dp)) {
-                        if (registerMode) {
-                            MisucField(value = name, onValueChange = { name = it }, label = "Имя")
-                            Spacer(Modifier.height(12.dp))
-                        }
-                        MisucField(
-                            value = email,
-                            onValueChange = { email = it },
-                            label = "Email",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        MisucField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = "Пароль",
-                            visualTransformation = if (passwordVisible) {
-                                VisualTransformation.None
-                            } else {
-                                PasswordVisualTransformation()
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            trailing = {
-                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                    Icon(
-                                        imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                        contentDescription = if (passwordVisible) "Скрыть пароль" else "Показать пароль",
-                                        tint = MisucColors.Muted,
-                                    )
-                                }
-                            },
-                        )
-                        error?.let {
-                            Text(it, color = MisucColors.Heart, modifier = Modifier.padding(top = 10.dp), fontSize = 13.sp)
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        MisucPrimaryButton(
-                            text = if (registerMode) "Создать аккаунт" else "Войти",
-                            onClick = {
-                                val problem = validateAuth(registerMode, email, password, name)
-                                if (problem != null) {
-                                    error = problem
-                                } else if (registerMode) {
-                                    onRegister(email, password, name) { error = it; if (it == null) onBack() }
-                                } else {
-                                    onLogin(email, password) { error = it; if (it == null) onBack() }
-                                }
-                            },
-                        )
-                        TextButton(
-                            onClick = { registerMode = !registerMode; error = null },
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        ) {
-                            Text(
-                                if (registerMode) "Уже есть аккаунт" else "Нет аккаунта",
-                                color = MisucColors.Gold,
-                                fontWeight = FontWeight.SemiBold,
+                if (registerMode) {
+                    MisucField(value = name, onValueChange = { name = it }, placeholder = "Имя")
+                    Spacer(Modifier.height(12.dp))
+                }
+                MisucField(
+                    value = email,
+                    onValueChange = { email = it },
+                    placeholder = "Email",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                )
+                Spacer(Modifier.height(12.dp))
+                MisucField(
+                    value = password,
+                    onValueChange = { password = it },
+                    placeholder = "Пароль",
+                    visualTransformation = if (passwordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailing = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (passwordVisible) "Скрыть пароль" else "Показать пароль",
+                                tint = MisucColors.Muted,
                             )
                         }
-                    }
+                    },
+                )
+                error?.let {
+                    Text(it, color = MisucColors.Heart, modifier = Modifier.padding(top = 10.dp), fontSize = 13.sp)
+                }
+                Spacer(Modifier.height(18.dp))
+                MisucPrimaryButton(
+                    text = if (registerMode) "Создать аккаунт" else "Войти",
+                    containerColor = if (registerMode) MisucColors.Gold else MisucColors.Teal,
+                    contentColor = MisucColors.Ink,
+                    onClick = {
+                        val problem = validateAuth(registerMode, email, password, name)
+                        if (problem != null) {
+                            error = problem
+                        } else if (registerMode) {
+                            onRegister(email, password, name) { error = it; if (it == null) onBack() }
+                        } else {
+                            onLogin(email, password) { error = it; if (it == null) onBack() }
+                        }
+                    },
+                )
+                TextButton(
+                    onClick = { registerMode = !registerMode; error = null },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                ) {
+                    Text(
+                        if (registerMode) "Уже есть аккаунт? Войти" else "Нет аккаунта? Создать аккаунт",
+                        color = MisucColors.Gold,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -162,4 +161,3 @@ private fun validateAuth(registerMode: Boolean, email: String, password: String,
     if (password.length < 6) return "Пароль должен быть не короче 6 символов"
     return null
 }
-

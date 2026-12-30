@@ -85,6 +85,10 @@ class MusicRepository(
         )
     }.getOrElse { DemoCatalog.search(query) }
 
+    suspend fun recommendations(limit: Int = 30): List<Track> = runCatching {
+        api.recommendations(limit).map { it.toModel() }
+    }.getOrElse { emptyList() }
+
     suspend fun externalSearch(query: String): ExternalSearchResult {
         val dto = api.externalSearch(query)
         return ExternalSearchResult(
@@ -132,6 +136,10 @@ class MusicRepository(
 
     suspend fun playlists(): List<Playlist> = runCatching {
         api.playlists().items.map { it.toModel() }
+    }.getOrElse { emptyList() }
+
+    suspend fun playlistTracks(playlistId: String): List<Track> = runCatching {
+        api.playlist(playlistId).tracks.map { it.toModel() }
     }.getOrElse { emptyList() }
 
     suspend fun addToPlaylist(playlistId: String, trackId: String): Playlist =
