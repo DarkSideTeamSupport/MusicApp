@@ -1,17 +1,19 @@
 package com.misuc.app.ui
 
+import android.widget.Toast
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -24,6 +26,7 @@ import com.misuc.app.ui.components.MisucBottomBar
 import com.misuc.app.ui.components.TabDest
 import com.misuc.app.ui.components.TrackMenu
 import com.misuc.app.ui.components.UpdateDialog
+import com.misuc.app.ui.components.PlaylistPicker
 import com.misuc.app.ui.screens.AlbumScreen
 import com.misuc.app.ui.screens.ArtistScreen
 import com.misuc.app.ui.screens.AuthScreen
@@ -177,6 +180,7 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onRepeat = viewModel::toggleRepeat,
                     onArtist = { track?.artistId?.let { nav.navigate("artist/$it") } },
                     onAlbum = track?.albumId?.let { albumId -> { nav.navigate("album/$albumId") } },
+                    onAddToPlaylist = { track?.let(viewModel::openPlaylistPicker) },
                 )
             }
             composable("auth") {
@@ -233,7 +237,26 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     viewModel.closeMenu()
                 }
             },
+            onAddToPlaylist = {
+                catalog.menuTrack?.let { track ->
+                    viewModel.closeMenu()
+                    viewModel.openPlaylistPicker(track)
+                }
+            },
         )
+        PlaylistPicker(
+            trackTitle = catalog.playlistPickerTrack?.title.orEmpty(),
+            playlists = catalog.playlists,
+            busy = catalog.playlistBusy,
+            onSelect = viewModel::addToPlaylist,
+            onDismiss = viewModel::closePlaylistPicker,
+        )
+        val context = LocalContext.current
+        LaunchedEffect(catalog.playlistMessage) {
+            val message = catalog.playlistMessage ?: return@LaunchedEffect
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.dismissPlaylistMessage()
+        }
     }
 }
 

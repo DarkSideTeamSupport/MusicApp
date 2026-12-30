@@ -8,6 +8,7 @@ import com.misuc.app.data.demo.DemoCatalog
 import com.misuc.app.data.model.Album
 import com.misuc.app.data.model.Artist
 import com.misuc.app.data.model.ExternalCandidate
+import com.misuc.app.data.model.Playlist
 import com.misuc.app.data.model.ProviderError
 import com.misuc.app.data.model.HomeFeed
 import com.misuc.app.data.model.SearchHits
@@ -33,9 +34,13 @@ data class CatalogState(
     val searchHits: SearchHits = SearchHits(),
     val externalCandidates: List<ExternalCandidate> = emptyList(),
     val externalBusy: Boolean = false,
-    val externalDownloadingId: String? = null,
+    val externalDownloadingIds: Set<String> = emptySet(),
     val externalDownloadedIds: Set<String> = emptySet(),
     val externalMessage: String? = null,
+    val playlists: List<Playlist> = emptyList(),
+    val playlistPickerTrack: Track? = null,
+    val playlistBusy: Boolean = false,
+    val playlistMessage: String? = null,
     val error: String? = null,
     val userName: String? = null,
     val loggedIn: Boolean = false,
@@ -76,6 +81,13 @@ class MisucViewModel(
                 userName = repository.currentName(),
             )
         }
+        viewModelScope.launch {
+            repository.likedIds.collect { ids ->
+                if (_catalog.value.feed?.fromDemo == false) {
+                    _catalog.value = _catalog.value.copy(likedIds = ids)
+                }
+            }
+        }
         refresh()
         checkUpdate()
     }
@@ -102,21 +114,23 @@ class MisucViewModel(
     }
 
     fun refresh() {
-        viewModelScope.launch {
-            _catalog.value = _catalog.value.copy(loading = true, error = null)
-            val feed = repository.home()
-            val likes = repository.likes().ifEmpty {
-                if (feed.fromDemo) feed.tracks.take(3) else emptyList()
-            }
-            _catalog.value = _catalog.value.copy(
-                loading = false,
-                feed = feed,
-                likedTracks = likes,
-                likedIds = likes.map { it.id }.toSet(),
-                loggedIn = repository.isLoggedIn(),
-                userName = repository.currentName() ?: _catalog.value.userName,
-            )
-        }
+        viewModelScope.launch { reloadFeed() }
+    }
+
+    private suspend fun reloadFeed() {
+        _catalog.value = _catalog.value.copy(loading = true, error = null)
+        val feed = repository.home()
+        val demo = feed.fromDemo
+        val likes = repository.likes()
+        val likedTracks = if (demo) feed.tracks.take(3) else likes
+        _catalog.value = _catalog.value.copy(
+            loading = false,
+            feed = feed,
+            likedTracks = likedTracks,
+            likedIds = if (demo) likedTracks.map { it.id }.toSet() else repository.likedIds.value,
+            loggedIn = repository.isLoggedIn(),
+            userName = repository.currentName() ?: _catalog.value.userName,
+        )
     }
 
     fun search(query: String) {
@@ -184,40 +198,102 @@ class MisucViewModel(
     }
 
     fun downloadExternal(candidate: ExternalCandidate) {
-        if (_catalog.value.externalDownloadingId != null) return
+        val state = _catalog.value
+        if (candidate.remoteId in state.externalDownloadingIds) return
+        _catalog.value = state.copy(
+            externalDownloadingIds = state.externalDownloadingIds + candidate.remoteId,
+            externalMessage = null,
+        )
         viewModelScope.launch {
+            val outcome = runCatching { repository.externalDownload(candidate) }
+            val result = outcome.getOrNull()
+            if (result == null) {
+                _catalog.value = _catalog.value.copy(
+                    externalDownloadingIds = _catalog.value.externalDownloadingIds - candidate.remoteId,
+                    externalMessage = downloadFailureMessage(outcome.exceptionOrNull()),
+                )
+                return@launch
+            }
             _catalog.value = _catalog.value.copy(
-                externalDownloadingId = candidate.remoteId,
-                externalMessage = null,
+                externalDownloadingIds = _catalog.value.externalDownloadingIds - candidate.remoteId,
+                externalCandidates = _catalog.value.externalCandidates.filterNot {
+                    it.remoteId == candidate.remoteId
+                },
+                externalDownloadedIds = _catalog.value.externalDownloadedIds + candidate.remoteId,
+                externalMessage = result.message,
             )
-            runCatching { repository.externalDownload(candidate) }
-                .onSuccess { message ->
-                    _catalog.value = _catalog.value.copy(
-                        externalDownloadingId = null,
-                        externalCandidates = _catalog.value.externalCandidates.filterNot {
-                            it.remoteId == candidate.remoteId
-                        },
-                        externalDownloadedIds = _catalog.value.externalDownloadedIds + candidate.remoteId,
-                        externalMessage = message,
-                    )
-                    search(_catalog.value.searchQuery)
-                    refresh()
-                }
-                .onFailure {
-                    val text = it.message.orEmpty()
-                    val message = when {
-                        text.contains("401") -> "Нужно войти, чтобы скачать трек"
-                        text.contains("403") -> "Скачивание отключено на сервере"
-                        text.contains("422") -> "Не удалось скачать этот трек"
-                        text.contains("Failed to connect") || text.contains("Unable to resolve") ->
-                            "Нет связи с сервером"
-                        else -> text.ifBlank { "Не удалось скачать трек" }
-                    }
-                    _catalog.value = _catalog.value.copy(
-                        externalDownloadingId = null,
-                        externalMessage = message,
-                    )
-                }
+            reloadFeed()
+            autoplayDownloaded(result.trackId)
+        }
+    }
+
+    private suspend fun autoplayDownloaded(trackId: String) {
+        val track = repository.track(trackId) ?: return
+        val fromDemo = _catalog.value.feed?.fromDemo != false
+        val queue = _catalog.value.feed?.tracks.orEmpty()
+        val index = queue.indexOfFirst { it.id == track.id }
+        if (index >= 0) {
+            player.playQueue(queue, index) { item -> repository.streamUrl(item, fromDemo) }
+        } else {
+            player.playQueue(listOf(track), 0) { item -> repository.streamUrl(item, fromDemo) }
+        }
+    }
+
+    private fun downloadFailureMessage(error: Throwable?): String {
+        val text = error?.message.orEmpty()
+        return when {
+            text.contains("401") -> "Нужно войти, чтобы скачать трек"
+            text.contains("403") -> "Скачивание отключено на сервере"
+            text.contains("422") -> "Не удалось скачать этот трек"
+            text.contains("Failed to connect") || text.contains("Unable to resolve") ->
+                "Нет связи с сервером"
+            else -> text.ifBlank { "Не удалось скачать трек" }
+        }
+    }
+
+    fun openPlaylistPicker(track: Track) {
+        _catalog.value = _catalog.value.copy(
+            playlistPickerTrack = track,
+            playlistMessage = null,
+            playlistBusy = true,
+        )
+        viewModelScope.launch {
+            val lists = repository.playlists()
+            _catalog.value = _catalog.value.copy(playlists = lists, playlistBusy = false)
+        }
+    }
+
+    fun closePlaylistPicker() {
+        _catalog.value = _catalog.value.copy(playlistPickerTrack = null, playlistBusy = false)
+    }
+
+    fun dismissPlaylistMessage() {
+        _catalog.value = _catalog.value.copy(playlistMessage = null)
+    }
+
+    fun addToPlaylist(playlist: Playlist) {
+        val track = _catalog.value.playlistPickerTrack ?: return
+        if (_catalog.value.playlistBusy) return
+        _catalog.value = _catalog.value.copy(playlistBusy = true)
+        viewModelScope.launch {
+            val outcome = runCatching { repository.addToPlaylist(playlist.id, track.id) }
+            if (outcome.isSuccess) {
+                _catalog.value = _catalog.value.copy(
+                    playlistBusy = false,
+                    playlistPickerTrack = null,
+                    playlistMessage = "Добавлено в «${playlist.title}»",
+                )
+            } else {
+                val text = outcome.exceptionOrNull()?.message.orEmpty()
+                _catalog.value = _catalog.value.copy(
+                    playlistBusy = false,
+                    playlistMessage = when {
+                        text.contains("401") -> "Нужно войти в аккаунт"
+                        text.contains("422") -> "Трек уже в плейлисте"
+                        else -> "Не удалось добавить в плейлист"
+                    },
+                )
+            }
         }
     }
 
@@ -248,14 +324,19 @@ class MisucViewModel(
     }
 
     fun toggleLike(track: Track) {
+        val demo = _catalog.value.feed?.fromDemo != false
         val liked = track.id in _catalog.value.likedIds
-        val ids = if (liked) _catalog.value.likedIds - track.id else _catalog.value.likedIds + track.id
         val tracks = if (liked) {
             _catalog.value.likedTracks.filterNot { it.id == track.id }
         } else {
             listOf(track) + _catalog.value.likedTracks
         }
-        _catalog.value = _catalog.value.copy(likedIds = ids, likedTracks = tracks)
+        if (demo) {
+            val ids = if (liked) _catalog.value.likedIds - track.id else _catalog.value.likedIds + track.id
+            _catalog.value = _catalog.value.copy(likedIds = ids, likedTracks = tracks)
+            return
+        }
+        _catalog.value = _catalog.value.copy(likedTracks = tracks)
         viewModelScope.launch { repository.setLiked(track.id, !liked) }
     }
 

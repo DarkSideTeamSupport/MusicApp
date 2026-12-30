@@ -2,6 +2,7 @@ package com.misuc.app.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -18,6 +19,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+const val EXTRA_TRACK_ID = "com.misuc.app.TRACK_ID"
+const val ACTION_TOGGLE_LIKE = "com.misuc.app.action.TOGGLE_LIKE"
 
 data class PlayerUiState(
     val queue: List<Track> = emptyList(),
@@ -57,7 +61,14 @@ class PlayerController(context: Context) {
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_ENDED) next()
+                        publish()
+                    }
+
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        val index = mediaController.currentMediaItemIndex
+                        if (index in _state.value.queue.indices && index != _state.value.index) {
+                            _state.value = _state.value.copy(index = index)
+                        }
                         publish()
                     }
 
@@ -86,7 +97,14 @@ class PlayerController(context: Context) {
         if (tracks.isEmpty()) return
         val index = startIndex.coerceIn(0, tracks.lastIndex)
         _state.value = _state.value.copy(queue = tracks, index = index)
-        start(urlFor(tracks[index]))
+        val items = tracks.map { track -> mediaItem(track, urlFor(track)) }
+        lastStartedUrl = urlFor(tracks[index])
+        withController { player ->
+            player.setMediaItems(items, index, 0L)
+            player.prepare()
+            player.play()
+            publish()
+        }
     }
 
     fun toggle() {
@@ -104,33 +122,35 @@ class PlayerController(context: Context) {
     }
 
     fun next() {
-        val current = _state.value
-        if (current.queue.isEmpty()) return
-        val nextIndex = if (current.shuffle) {
-            current.queue.indices.random()
-        } else {
-            (current.index + 1) % current.queue.size
+        withController { player ->
+            if (player.mediaItemCount == 0) return@withController
+            if (player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+            } else {
+                player.seekTo(0, 0L)
+            }
+            publish()
         }
-        _state.value = current.copy(index = nextIndex)
-        start(lastUrl(current.queue[nextIndex]))
     }
 
     fun previous() {
-        val current = _state.value
-        if (current.queue.isEmpty()) return
-        val player = controller
-        if (player != null && player.currentPosition > 3_000) {
-            player.seekTo(0)
+        withController { player ->
+            if (player.mediaItemCount == 0) return@withController
+            if (player.currentPosition > 3_000) {
+                player.seekTo(0)
+            } else if (player.hasPreviousMediaItem()) {
+                player.seekToPreviousMediaItem()
+            } else {
+                player.seekTo(player.mediaItemCount - 1, 0L)
+            }
             publish()
-            return
         }
-        val prevIndex = if (current.index == 0) current.queue.lastIndex else current.index - 1
-        _state.value = current.copy(index = prevIndex)
-        start(lastUrl(current.queue[prevIndex]))
     }
 
     fun toggleShuffle() {
-        _state.value = _state.value.copy(shuffle = !_state.value.shuffle)
+        val enabled = !_state.value.shuffle
+        withController { player -> player.shuffleModeEnabled = enabled }
+        _state.value = _state.value.copy(shuffle = enabled)
     }
 
     fun toggleRepeat() {
@@ -160,24 +180,36 @@ class PlayerController(context: Context) {
     private fun start(url: String) {
         lastStartedUrl = url
         val track = _state.value.current
-        val artwork = CoverArtwork.png(track?.id ?: url)
-        val item = MediaItem.Builder()
+        val item = mediaItem(track, url)
+        withController { player ->
+            val index = player.currentMediaItemIndex
+            if (player.mediaItemCount > 0 && index >= 0) {
+                player.replaceMediaItem(index, item)
+            } else {
+                player.setMediaItem(item)
+            }
+            player.prepare()
+            player.play()
+            publish()
+        }
+    }
+
+    private fun mediaItem(track: Track?, url: String): MediaItem {
+        val seed = track?.id ?: url
+        val extras = Bundle().apply { putString(EXTRA_TRACK_ID, track?.id) }
+        return MediaItem.Builder()
             .setUri(url)
+            .setMediaId(track?.id ?: url)
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(track?.title ?: "MISUC")
                     .setArtist(track?.artistName ?: "")
                     .setDisplayTitle(track?.title ?: "MISUC")
-                    .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .setArtworkData(CoverArtwork.png(seed), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .setExtras(extras)
                     .build(),
             )
             .build()
-        withController { player ->
-            player.setMediaItem(item)
-            player.prepare()
-            player.play()
-            publish()
-        }
     }
 
     private fun withController(block: (MediaController) -> Unit) {

@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     login_max_failures: int = 2
     login_lock_base_seconds: int = 86_400
 
-    android_version_code: int = 6
-    android_version_name: str = "1.0.5"
+    android_version_code: int = 7
+    android_version_name: str = "1.0.6"
     android_apk_url: str = ""
     android_update_message: str = "Доступна новая версия приложения"
 
@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     external_download_proxy: str = ""
     external_download_timeout_seconds: int = 30
     youtube_download_timeout_seconds: int = 180
+    youtube_max_concurrent_downloads: int = 3
 
     youtube_autosync_enabled: bool = True
     youtube_autosync_queries: str = (

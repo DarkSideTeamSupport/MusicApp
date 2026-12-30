@@ -30,10 +30,16 @@ object CoverArtwork {
     @Volatile
     private var cached: ByteArray? = null
 
+    private val cache = LinkedHashMap<String, ByteArray>(64, 0.75f, true)
+
     @Synchronized
     fun png(seed: String): ByteArray {
+        cache[seed]?.let { return it }
         val existing = cached
-        if (existing != null && cachedSeed == seed) return existing
+        if (existing != null && cachedSeed == seed) {
+            cache[seed] = existing
+            return existing
+        }
         val hash = abs(seed.hashCode())
         val palette = palettes[hash % palettes.size]
         val size = SIZE.toFloat()
@@ -64,6 +70,11 @@ object CoverArtwork {
         bitmap.recycle()
         cachedSeed = seed
         cached = bytes
+        cache[seed] = bytes
+        while (cache.size > 64) {
+            val eldest = cache.keys.firstOrNull() ?: break
+            cache.remove(eldest)
+        }
         return bytes
     }
 }

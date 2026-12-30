@@ -20,6 +20,16 @@ SEARCH_QUERY = "ytsearch{limit}:{query}"
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
 OUTPUT_TEMPLATE = "%(id)s.%(ext)s"
 
+_DOWNLOAD_SEMAPHORE: asyncio.Semaphore | None = None
+
+
+def download_semaphore(limit: int) -> asyncio.Semaphore:
+    """Ограничивает число одновременных yt-dlp на процесс (параллельные скачивания)."""
+    global _DOWNLOAD_SEMAPHORE
+    if _DOWNLOAD_SEMAPHORE is None:
+        _DOWNLOAD_SEMAPHORE = asyncio.Semaphore(max(1, limit))
+    return _DOWNLOAD_SEMAPHORE
+
 
 def ytdlp_command() -> list[str]:
     return [sys.executable, "-m", "yt_dlp"]
@@ -166,29 +176,30 @@ class YoutubeSource:
         video_id = normalize_video_id(remote.remote_id)
         if not VIDEO_ID_RE.match(video_id):
             raise ValidationAppError("Invalid YouTube video id")
-        with tempfile.TemporaryDirectory(prefix="misuc-yt-") as folder:
-            args = self._common_args() + [
-                "-f",
-                "bestaudio/best",
-                "-x",
-                "--audio-format",
-                "mp3",
-                "--audio-quality",
-                "0",
-                "--no-progress",
-                "-o",
-                os.path.join(folder, OUTPUT_TEMPLATE),
-                WATCH_URL.format(video_id=video_id),
-            ]
-            code, _, err = await run_ytdlp(args, self._settings.youtube_download_timeout_seconds)
-            if code != 0:
-                raise ValidationAppError(
-                    "YouTube download failed", {"status": 502, "detail": err.strip()[-300:]}
-                )
-            files = sorted(Path(folder).glob("*.mp3"))
-            if not files:
-                raise ValidationAppError("Empty file")
-            data = files[0].read_bytes()
+        async with download_semaphore(self._settings.youtube_max_concurrent_downloads):
+            with tempfile.TemporaryDirectory(prefix="misuc-yt-") as folder:
+                args = self._common_args() + [
+                    "-f",
+                    "bestaudio/best",
+                    "-x",
+                    "--audio-format",
+                    "mp3",
+                    "--audio-quality",
+                    "0",
+                    "--no-progress",
+                    "-o",
+                    os.path.join(folder, OUTPUT_TEMPLATE),
+                    WATCH_URL.format(video_id=video_id),
+                ]
+                code, _, err = await run_ytdlp(args, self._settings.youtube_download_timeout_seconds)
+                if code != 0:
+                    raise ValidationAppError(
+                        "YouTube download failed", {"status": 502, "detail": err.strip()[-300:]}
+                    )
+                files = sorted(Path(folder).glob("*.mp3"))
+                if not files:
+                    raise ValidationAppError("Empty file")
+                data = files[0].read_bytes()
         if len(data) > max_bytes:
             raise ValidationAppError("File is too large")
         return data

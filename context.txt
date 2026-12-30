@@ -112,6 +112,8 @@ track_colikes, idempotency_keys, rate_limits
   -x --audio-format mp3 --audio-quality 0 во временный каталог, проверка размера.
   Таймауты: поиск/резолв — EXTERNAL_DOWNLOAD_TIMEOUT_SECONDS (30),
   скачивание — YOUTUBE_DOWNLOAD_TIMEOUT_SECONDS (180), прокси — EXTERNAL_DOWNLOAD_PROXY.
+  Параллельные скачивания ограничены семафором YOUTUBE_MAX_CONCURRENT_DOWNLOADS (3)
+  на процесс (download_semaphore в youtube.py).
   Название «Исполнитель - Трек» режется на artist/title, иначе artist = канал.
   Раньше были hitmo/tunemir/drivemusic/mp3xa/muzkit/pixabay — удалены.
   Диагностика: python tools/source_probe.py youtube "запрос" [--download]
@@ -125,13 +127,21 @@ track_colikes, idempotency_keys, rate_limits
   POST /admin/youtube/autosync  — поставить задачу autosync_youtube в очередь ARQ
 - Android: в Поиске при пустом результате кнопка «Найти в интернете» (YouTube),
   список вариантов (артист · YouTube), тап по варианту = скачивание.
-  При поиске — спиннер «Ищем на YouTube…», у выбранного трека — спиннер
-  «Скачивается…», после успеха строка помечается «Добавлено» и список
-  обновляется. Шторка: MediaStyle-плеер (DefaultMediaNotificationProvider,
+  При поиске — спиннер «Ищем на YouTube…», у выбранных треков — свои спиннеры
+  «Скачивается…» (несколько песен качаются параллельно), после успеха строка
+  помечается «Добавлено», список обновляется, и скачанный трек сразу
+  запускается в плеере (autoplayDownloaded — очередь = текущий каталог). Шторка: MediaStyle-плеер (DefaultMediaNotificationProvider,
   канал misuc_playback, иконка ic_stat_misuc, обложка через
   MediaMetadata.artworkData — player/CoverArtwork.kt, тап открывает MainActivity).
   Экран песни: плоский фон Ink (без градиента), кнопки «Открыть артиста» нет
-  (артист открывается тапом по его имени). Производительность: дебаунс поиска
+  (артист открывается тапом по его имени); есть кнопка «В плейлист»
+  (PlaylistPicker: GET /playlists -> POST /playlists/{id}/tracks).
+  Шторка: кнопки Назад/Далее (плеер играет очередью MediaItems, поэтому
+  доступны COMMAND_SEEK_TO_PREVIOUS/NEXT) и «В избранное» — кастомная команда
+  SessionCommand(com.misuc.app.action.TOGGLE_LIKE), обрабатывается в
+  PlaybackService.onCustomCommand через repository.setLiked; иконка
+  HEART_FILLED/UNFILLED обновляется по StateFlow repository.likedIds (он же
+  синхронизирует сердечки в UI). Производительность: дебаунс поиска
   250 мс, состояние плеера собирается только в MiniPlayerHost и экране player
   (не перерисовывает весь NavHost), EqualizerBars рисуется в Canvas (draw-only),
   прогресс мини-плеера и слайдер сглажены animateFloatAsState, переходы — fade.
@@ -184,7 +194,7 @@ Access TTL 15 минут, refresh 14 дней.
 - обложка до 5 МБ
 - длительность до 900 секунд
 В production /docs выключен.
-Android-приложение (версия 1.0.5, versionCode 6)
+Android-приложение (версия 1.0.6, versionCode 7)
 ------------------
 Экраны и вкладки:
 - вход / регистрация

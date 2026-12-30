@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
@@ -64,6 +65,7 @@ fun NowPlayingScreen(
     onRepeat: () -> Unit,
     onArtist: () -> Unit,
     onAlbum: (() -> Unit)?,
+    onAddToPlaylist: () -> Unit = {},
 ) {
     val track = player.current ?: return
     val duration = player.durationMs.coerceAtLeast(1L)
@@ -170,8 +172,24 @@ fun NowPlayingScreen(
                     )
                 }
             }
-            IconButton(onClick = onRepeat) {
-                Icon(Icons.Filled.Repeat, "Повтор", tint = if (player.repeat) MisucColors.Teal else MisucColors.Muted)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                IconButton(onClick = onRepeat) {
+                    Icon(
+                        Icons.Filled.Repeat,
+                        "Повтор",
+                        tint = if (player.repeat) MisucColors.Teal else MisucColors.Muted,
+                    )
+                }
+                IconButton(onClick = onAddToPlaylist) {
+                    Icon(
+                        Icons.Filled.PlaylistAdd,
+                        "Добавить в плейлист",
+                        tint = MisucColors.Teal,
+                    )
+                }
             }
         }
     }

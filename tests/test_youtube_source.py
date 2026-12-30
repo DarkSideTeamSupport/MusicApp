@@ -180,6 +180,13 @@ async def test_download_raises_when_no_file(monkeypatch: pytest.MonkeyPatch) -> 
         await YoutubeSource(get_settings()).download(REMOTE, 10_000)
 
 
+def test_download_semaphore_is_shared() -> None:
+    from app.services.sources.youtube import download_semaphore
+
+    assert download_semaphore(1) is download_semaphore(5)
+    assert download_semaphore(1)._value >= 1
+
+
 def test_common_args_adds_proxy() -> None:
     settings = get_settings().model_copy(update={"external_download_proxy": "http://127.0.0.1:8080"})
     args = YoutubeSource(settings)._common_args()

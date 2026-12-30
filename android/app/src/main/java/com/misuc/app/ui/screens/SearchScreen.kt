@@ -158,7 +158,7 @@ private fun ExternalBlock(
     onExternalSearch: () -> Unit,
     onExternalDownload: (ExternalCandidate) -> Unit,
 ) {
-    val downloading = state.externalDownloadingId
+    val downloadingIds = state.externalDownloadingIds
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -184,7 +184,7 @@ private fun ExternalBlock(
             MisucPrimaryButton(
                 text = "Найти в интернете",
                 onClick = onExternalSearch,
-                enabled = downloading == null,
+                enabled = !state.externalBusy,
             )
         }
         state.externalMessage?.let { message ->
@@ -192,12 +192,12 @@ private fun ExternalBlock(
             Text(message, color = MisucColors.Muted, fontSize = 13.sp)
         }
         state.externalCandidates.forEach { candidate ->
-            val isDownloading = downloading == candidate.remoteId
+            val isDownloading = candidate.remoteId in downloadingIds
             val done = candidate.remoteId in state.externalDownloadedIds
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = downloading == null && !done) { onExternalDownload(candidate) }
+                    .clickable(enabled = !isDownloading && !done) { onExternalDownload(candidate) }
                     .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

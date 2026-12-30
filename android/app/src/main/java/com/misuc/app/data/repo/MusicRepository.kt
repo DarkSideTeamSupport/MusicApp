@@ -7,6 +7,7 @@ import com.misuc.app.BuildConfig
 import com.misuc.app.data.api.LoginRequestDto
 import com.misuc.app.data.api.ExternalDownloadRequestDto
 import com.misuc.app.data.api.MisucApi
+import com.misuc.app.data.api.PlaylistTrackAddDto
 import com.misuc.app.data.api.RegisterRequestDto
 import com.misuc.app.data.api.TrackUploadCompleteDto
 import com.misuc.app.data.api.TrackUploadInitDto
@@ -16,12 +17,16 @@ import com.misuc.app.data.model.Album
 import com.misuc.app.data.model.Artist
 import com.misuc.app.data.model.ExternalCandidate
 import com.misuc.app.data.model.ExternalSearchResult
+import com.misuc.app.data.model.Playlist
 import com.misuc.app.data.model.ProviderError
 import com.misuc.app.data.model.HomeFeed
 import com.misuc.app.data.model.SearchHits
 import com.misuc.app.data.model.SessionUser
 import com.misuc.app.data.model.Track
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -30,12 +35,20 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.UUID
 
+data class ExternalDownloadOutcome(
+    val trackId: String,
+    val message: String,
+)
+
 class MusicRepository(
     private val api: MisucApi,
     private val sessionStore: SessionStore,
     private val resolver: ContentResolver,
     private val uploadClient: OkHttpClient,
 ) {
+    private val _likedIds = MutableStateFlow<Set<String>>(emptySet())
+    val likedIds: StateFlow<Set<String>> = _likedIds.asStateFlow()
+
     suspend fun androidUpdate() = runCatching { api.androidUpdate() }.getOrNull()
 
     suspend fun home(): HomeFeed = runCatching {
@@ -64,7 +77,7 @@ class MusicRepository(
         )
     }
 
-    suspend fun externalDownload(candidate: ExternalCandidate): String {
+    suspend fun externalDownload(candidate: ExternalCandidate): ExternalDownloadOutcome {
         if (!isLoggedIn()) error("Нужно войти, чтобы скачать трек")
         val result = api.externalDownload(
             ExternalDownloadRequestDto(
@@ -74,7 +87,8 @@ class MusicRepository(
                 artist = candidate.artist,
             ),
         )
-        return if (result.deduplicated) "Трек уже есть в каталоге" else "Трек добавлен в каталог"
+        val message = if (result.deduplicated) "Трек уже есть в каталоге" else "Трек добавлен в каталог"
+        return ExternalDownloadOutcome(trackId = result.id, message = message)
     }
 
     suspend fun artist(id: String): Artist? = runCatching {
@@ -90,10 +104,22 @@ class MusicRepository(
     }.getOrElse { emptyList() }
 
     suspend fun setLiked(trackId: String, liked: Boolean) {
-        runCatching {
+        val previous = _likedIds.value
+        _likedIds.value = if (liked) previous + trackId else previous - trackId
+        val ok = runCatching {
             if (liked) api.like(trackId) else api.unlike(trackId)
-        }
+        }.isSuccess
+        if (!ok) _likedIds.value = previous
     }
+
+    suspend fun track(id: String): Track? = runCatching { api.track(id).toModel() }.getOrNull()
+
+    suspend fun playlists(): List<Playlist> = runCatching {
+        api.playlists().items.map { it.toModel() }
+    }.getOrElse { emptyList() }
+
+    suspend fun addToPlaylist(playlistId: String, trackId: String): Playlist =
+        api.addTrackToPlaylist(playlistId, PlaylistTrackAddDto(trackId)).toModel()
 
     suspend fun login(email: String, password: String): SessionUser {
         val tokens = api.login(LoginRequestDto(email, password))

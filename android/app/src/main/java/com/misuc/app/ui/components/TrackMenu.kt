@@ -29,6 +29,7 @@ fun TrackMenu(
     onLike: () -> Unit,
     onArtist: () -> Unit,
     onAlbum: (() -> Unit)?,
+    onAddToPlaylist: (() -> Unit)? = null,
 ) {
     if (track == null) return
     ModalBottomSheet(
@@ -53,6 +54,7 @@ fun TrackMenu(
             }
             MenuItem("Слушать", onPlay)
             MenuItem(if (liked) "Убрать из любимых" else "Мне нравится", onLike)
+            if (onAddToPlaylist != null) MenuItem("Добавить в плейлист", onAddToPlaylist)
             MenuItem("Перейти к артисту", onArtist)
             if (onAlbum != null) MenuItem("Перейти к альбому", onAlbum)
         }

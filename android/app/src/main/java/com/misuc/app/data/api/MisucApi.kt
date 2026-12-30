@@ -73,6 +73,15 @@ interface MisucApi {
         @Query("limit") limit: Int = 50,
     ): CursorPageDto<PlaylistDto>
 
+    @POST("playlists/{id}/tracks")
+    suspend fun addTrackToPlaylist(
+        @Path("id") id: String,
+        @Body body: PlaylistTrackAddDto,
+    ): PlaylistDto
+
+    @GET("tracks/{id}")
+    suspend fun track(@Path("id") id: String): TrackDto
+
     @POST("uploads/track/init")
     suspend fun initTrackUpload(
         @Header("Idempotency-Key") idempotencyKey: String,

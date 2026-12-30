@@ -97,6 +97,10 @@ data class PlaylistDto(
     fun toModel() = Playlist(id = id, title = title)
 }
 
+data class PlaylistTrackAddDto(
+    @SerializedName("track_id") val trackId: String,
+)
+
 data class LikeDto(
     val liked: Boolean = true,
 )
