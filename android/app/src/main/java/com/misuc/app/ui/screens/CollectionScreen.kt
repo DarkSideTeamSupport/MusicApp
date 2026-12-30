@@ -154,6 +154,12 @@ fun CollectionScreen(
                     fontSize = 30.sp,
                     modifier = Modifier.padding(start = 8.dp).weight(1f),
                 )
+                IconButton(onClick = {
+                    showPlaylists = true
+                    showCreatePlaylist = true
+                }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Создать плейлист", tint = MisucColors.Text)
+                }
                 IconButton(onClick = onAuth) {
                     Icon(Icons.Filled.Person, contentDescription = "Профиль", tint = MisucColors.Text)
                 }
@@ -273,7 +279,7 @@ fun CollectionScreen(
                 }
             }
         }
-        if (showPlaylists) {
+        if (showPlaylists || showCreatePlaylist || state.playlists.isNotEmpty()) {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),

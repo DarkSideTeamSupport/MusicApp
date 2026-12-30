@@ -160,7 +160,10 @@ fun NowPlayingScreen(
                     onToggleExpand = { lyricsExpanded = !lyricsExpanded },
                 )
             } else {
-                BoxWithConstraints(contentAlignment = Alignment.Center) {
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
                     val side = min(maxWidth, maxHeight)
                     CoverArt(seed = track.id, size = side, radius = 28.dp)
                 }

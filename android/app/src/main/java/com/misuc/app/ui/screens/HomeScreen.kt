@@ -195,82 +195,83 @@ fun HomeScreen(
 private fun WaveBackdrop(playing: Boolean, seed: String) {
     val hash = remember(seed) { seed.hashCode() }
     Canvas(modifier = Modifier.fillMaxSize()) {
-        drawRect(Color(0xFF031014))
+        drawRect(Color(0xFF09070F))
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF062028), Color(0xFF031014), Color(0xFF01080A)),
+                colors = listOf(Color(0xFF1A1028), Color(0xFF09070F), Color(0xFF05040A)),
             ),
         )
-        val ribbon = Path().apply {
-            moveTo(0f, size.height * 0.08f)
+        val drift = (hash % 7) * 0.012f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    if (playing) Color(0xFFFF4F8B).copy(alpha = 0.58f) else Color(0xFFE23B78).copy(alpha = 0.46f),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * (0.16f + drift), size.height * 0.14f),
+                radius = size.minDimension * 0.70f,
+            ),
+            radius = size.minDimension * 0.70f,
+            center = Offset(size.width * 0.18f, size.height * 0.16f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    if (playing) Color(0xFF7A5CFF).copy(alpha = 0.50f) else Color(0xFF5B45D6).copy(alpha = 0.38f),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.86f, size.height * 0.20f),
+                radius = size.minDimension * 0.58f,
+            ),
+            radius = size.minDimension * 0.58f,
+            center = Offset(size.width * 0.86f, size.height * 0.20f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFFFB15A).copy(alpha = if (playing) 0.34f else 0.24f), Color.Transparent),
+                center = Offset(size.width * 0.52f, size.height * 0.30f),
+                radius = size.minDimension * 0.42f,
+            ),
+            radius = size.minDimension * 0.42f,
+            center = Offset(size.width * 0.52f, size.height * 0.30f),
+        )
+        val stage = Path().apply {
+            moveTo(0f, size.height * 0.22f)
             cubicTo(
-                size.width * 0.28f,
-                size.height * 0.02f,
-                size.width * 0.46f,
-                size.height * 0.22f,
-                size.width * 0.72f,
-                size.height * 0.12f,
+                size.width * 0.22f,
+                size.height * 0.10f,
+                size.width * 0.48f,
+                size.height * 0.28f,
+                size.width * 0.74f,
+                size.height * 0.16f,
             )
             cubicTo(
                 size.width * 0.90f,
-                size.height * 0.05f,
+                size.height * 0.09f,
                 size.width,
-                size.height * 0.16f,
+                size.height * 0.18f,
                 size.width,
-                size.height * 0.28f,
+                size.height * 0.30f,
             )
             lineTo(size.width, 0f)
             lineTo(0f, 0f)
             close()
         }
         drawPath(
-            path = ribbon,
+            path = stage,
             brush = Brush.linearGradient(
-                colors = if (playing) {
-                    listOf(Color(0xFF14F0D2), Color(0xFF0A7C86), Color.Transparent)
-                } else {
-                    listOf(Color(0xFF1AD6C4), Color(0xFF0B5C68), Color.Transparent)
-                },
-            ),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
                 colors = listOf(
-                    if (playing) Color(0xFF3DFFE0).copy(alpha = 0.55f) else Color(0xFF2EE6FF).copy(alpha = 0.42f),
+                    Color(0x66FF6AA2),
+                    Color(0x335B45D6),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.18f, size.height * 0.16f),
-                radius = size.minDimension * 0.62f,
             ),
-            radius = size.minDimension * 0.62f,
-            center = Offset(size.width * 0.18f, size.height * 0.16f),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    if (playing) Color(0xFFFFC857).copy(alpha = 0.38f) else Color(0xFFFFB347).copy(alpha = 0.28f),
-                    Color.Transparent,
-                ),
-                center = Offset(size.width * 0.88f, size.height * 0.22f),
-                radius = size.minDimension * 0.48f,
-            ),
-            radius = size.minDimension * 0.48f,
-            center = Offset(size.width * 0.88f, size.height * 0.22f),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF0E8A7A).copy(alpha = 0.45f), Color.Transparent),
-                center = Offset(size.width * (0.52f + (hash % 5) * 0.02f), size.height * 0.34f),
-                radius = size.minDimension * 0.40f,
-            ),
-            radius = size.minDimension * 0.40f,
-            center = Offset(size.width * 0.54f, size.height * 0.34f),
         )
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color(0xCC031014), Color(0xFF031014)),
-                startY = size.height * 0.30f,
-                endY = size.height * 0.68f,
+                colors = listOf(Color.Transparent, Color(0xCC09070F), Color(0xFF09070F)),
+                startY = size.height * 0.28f,
+                endY = size.height * 0.66f,
             ),
         )
     }
@@ -293,15 +294,15 @@ private fun WaveHeader(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0xFF2EE6FF), Color(0xFFFFB347))))
+                .background(Brush.linearGradient(listOf(Color(0xFFFF6AA2), Color(0xFFFFB15A))))
                 .clickable(onClick = onAuth),
             contentAlignment = Alignment.Center,
         ) {
-            Text("M", color = Color(0xFF031014), fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Text("M", color = Color(0xFF140814), fontWeight = FontWeight.Black, fontSize = 16.sp)
         }
         Text(
             "Моя волна",
-            color = Color(0xFF8AF1FF),
+            color = Color(0xFFFFD0E0),
             fontWeight = FontWeight.Black,
             fontSize = 22.sp,
             textAlign = TextAlign.Center,
@@ -317,14 +318,14 @@ private fun WaveHeader(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF2EE6FF).copy(alpha = 0.16f))
+                .background(Color(0xFFFF6AA2).copy(alpha = 0.16f))
                 .clickable(onClick = onUpload),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Outlined.CloudUpload,
                 contentDescription = "Загрузить трек",
-                tint = Color(0xFF8AF1FF),
+                tint = Color(0xFFFFD0E0),
                 modifier = Modifier.size(20.dp),
             )
         }

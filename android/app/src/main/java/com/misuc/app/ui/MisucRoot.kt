@@ -6,7 +6,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -15,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -50,6 +54,7 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
     val hideChrome = route == "player" || route == "auth" || route == "upload"
 
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
         containerColor = MisucColors.Ink,
         bottomBar = {
             if (!hideChrome) {
@@ -67,10 +72,13 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
             }
         },
     ) { padding ->
+        val hostPadding = if (route == "player") PaddingValues(0.dp) else padding
         NavHost(
             navController = nav,
             startDestination = TabDest.Wave.route,
-            modifier = Modifier.padding(padding),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(hostPadding),
             enterTransition = { fadeIn(tween(180)) },
             exitTransition = { fadeOut(tween(160)) },
             popEnterTransition = { fadeIn(tween(180)) },
@@ -198,6 +206,7 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                 } else {
                     "Сейчас играет"
                 }
+                Box(modifier = Modifier.fillMaxSize()) {
                 NowPlayingScreen(
                     player = player,
                     progress = viewModel.playerProgress,
@@ -224,6 +233,7 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onStartSleep = viewModel::startSleepTimer,
                     onStopSleep = viewModel::stopSleepTimer,
                 )
+                }
             }
             composable("profile") {
                 ProfileScreen(
@@ -272,6 +282,10 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
         TrackMenu(
             track = catalog.menuTrack,
             liked = catalog.menuTrack?.id in catalog.likedIds,
+            downloaded = catalog.menuTrack?.id in catalog.downloadedIds,
+            downloading = catalog.menuTrack?.id in catalog.downloadingIds,
+            disliked = catalog.menuTrack?.id in catalog.dislikedIds,
+            albumTitle = catalog.feed?.albums?.firstOrNull { it.id == catalog.menuTrack?.albumId }?.title,
             onDismiss = viewModel::closeMenu,
             onPlay = {
                 catalog.menuTrack?.let { track ->
@@ -302,6 +316,27 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
             },
             onWave = {
                 catalog.menuTrack?.let(viewModel::playWaveFromTrack)
+                viewModel.closeMenu()
+            },
+            onDownload = {
+                catalog.menuTrack?.let(viewModel::downloadTrack)
+            },
+            onPlayNext = {
+                catalog.menuTrack?.let(viewModel::playNext)
+                viewModel.closeMenu()
+            },
+            onAddToQueue = {
+                catalog.menuTrack?.let(viewModel::addToQueue)
+                viewModel.closeMenu()
+            },
+            onDislike = {
+                catalog.menuTrack?.let { track ->
+                    if (track.id in catalog.dislikedIds) {
+                        viewModel.undislikeTrack(track)
+                    } else {
+                        viewModel.dislikeTrack(track)
+                    }
+                }
                 viewModel.closeMenu()
             },
         )
@@ -372,3 +407,5 @@ private fun openTab(nav: NavHostController, tab: TabDest) {
         restoreState = true
     }
 }
+
+

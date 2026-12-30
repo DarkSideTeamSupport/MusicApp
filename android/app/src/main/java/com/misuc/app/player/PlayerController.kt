@@ -109,6 +109,7 @@ class PlayerController(context: Context) {
 
     fun playQueue(tracks: List<Track>, startIndex: Int, urlFor: (Track) -> String) {
         if (tracks.isEmpty()) return
+        urlResolver = urlFor
         val index = startIndex.coerceIn(0, tracks.lastIndex)
         _state.value = _state.value.copy(queue = tracks, index = index, isPlaying = true)
         lastStartedUrl = urlFor(tracks[index])
@@ -162,6 +163,46 @@ class PlayerController(context: Context) {
             if (nextState != _state.value) {
                 _state.value = nextState
             }
+        }
+    }
+
+    fun playNext(track: Track, urlFor: (Track) -> String) {
+        insertIntoQueue(track, urlFor, afterCurrent = true)
+    }
+
+    fun addToQueue(track: Track, urlFor: (Track) -> String) {
+        insertIntoQueue(track, urlFor, afterCurrent = false)
+    }
+
+    private fun insertIntoQueue(track: Track, urlFor: (Track) -> String, afterCurrent: Boolean) {
+        urlResolver = urlFor
+        val state = _state.value
+        if (state.queue.isEmpty() || state.current == null) {
+            playQueue(listOf(track), 0, urlFor)
+            return
+        }
+        val insertAt = if (afterCurrent) {
+            (state.index + 1).coerceAtMost(state.queue.size)
+        } else {
+            state.queue.size
+        }
+        val newQueue = state.queue.toMutableList().also { it.add(insertAt, track) }
+        _state.value = state.copy(queue = newQueue)
+        withController { player ->
+            val item = mediaItem(track, urlFor(track), withArtwork = false)
+            if (player.mediaItemCount == state.queue.size) {
+                player.addMediaItem(insertAt.coerceAtMost(player.mediaItemCount), item)
+            } else {
+                val position = player.currentPosition.coerceAtLeast(0L)
+                val playing = player.isPlaying
+                val items = newQueue.mapIndexed { index, queued ->
+                    mediaItem(queued, urlFor(queued), withArtwork = index == state.index)
+                }
+                player.setMediaItems(items, state.index, position)
+                player.prepare()
+                if (playing) player.play()
+            }
+            publish()
         }
     }
 

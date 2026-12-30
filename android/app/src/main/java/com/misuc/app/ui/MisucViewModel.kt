@@ -602,6 +602,18 @@ class MisucViewModel(
         }
     }
 
+    fun playNext(track: Track) {
+        player.playNext(track) { item ->
+            repository.streamUrl(item, _catalog.value.feed?.fromDemo != false)
+        }
+    }
+
+    fun addToQueue(track: Track) {
+        player.addToQueue(track) { item ->
+            repository.streamUrl(item, _catalog.value.feed?.fromDemo != false)
+        }
+    }
+
     fun setWaveSettings(settings: WaveSettings) {
         _catalog.value = _catalog.value.copy(waveSettings = settings, waveMessage = null)
         viewModelScope.launch { refreshWave(playAfter = false) }
