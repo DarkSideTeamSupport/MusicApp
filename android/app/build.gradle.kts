@@ -15,8 +15,8 @@ android {
         applicationId = "com.misuc.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.0.13"
+        versionCode = 15
+        versionName = "1.0.14"
         buildConfigField("String", "API_BASE_URL", "\"http://13.143.162.162/\"")
         buildConfigField("String", "STREAM_ACCESS_KEY", "\"\"")
     }

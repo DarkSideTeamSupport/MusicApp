@@ -34,7 +34,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.HeartBroken
 import androidx.compose.material.icons.outlined.Lyrics
@@ -292,7 +292,7 @@ fun NowPlayingScreen(
                         strokeWidth = 2.dp,
                     )
                     downloaded -> Icon(Icons.Filled.Check, contentDescription = null, tint = MisucColors.Gold)
-                    else -> Icon(Icons.Outlined.Download, contentDescription = null, tint = MisucColors.Text)
+                    else -> Icon(Icons.Filled.Download, contentDescription = null, tint = MisucColors.Text)
                 }
             }
         }

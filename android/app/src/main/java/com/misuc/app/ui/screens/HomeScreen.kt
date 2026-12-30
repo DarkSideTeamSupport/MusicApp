@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,7 +98,6 @@ fun HomeScreen(
         ) {
             item {
                 WaveHeader(
-                    state = state,
                     onSearch = onSearch,
                     onAuth = onAuth,
                     onUpload = onUpload,
@@ -126,7 +127,8 @@ fun HomeScreen(
                 }
             }
             if (trending.isNotEmpty()) {
-                item { SectionHeader("В тренде", "Смотреть все", onSearch) }
+                item { Spacer(Modifier.height(18.dp)) }
+                item { HomeSectionHeader("В тренде", "Смотреть все", onSearch) }
                 item {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -143,7 +145,8 @@ fun HomeScreen(
                 }
             }
             if (artists.isNotEmpty()) {
-                item { SectionTitle("Популярные артисты") }
+                item { Spacer(Modifier.height(22.dp)) }
+                item { HomeSectionTitle("Популярные артисты") }
                 item {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -154,7 +157,8 @@ fun HomeScreen(
                 }
             }
             if (albums.isNotEmpty()) {
-                item { SectionTitle("Альбомы") }
+                item { Spacer(Modifier.height(22.dp)) }
+                item { HomeSectionTitle("Альбомы") }
                 item {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -164,7 +168,8 @@ fun HomeScreen(
                     }
                 }
             }
-            item { SectionTitle("Новинки") }
+            item { Spacer(Modifier.height(22.dp)) }
+            item { HomeSectionTitle("Новинки") }
             items(tracks, key = { it.id }) { track ->
                 TrackRow(
                     track = track,
@@ -190,78 +195,82 @@ fun HomeScreen(
 private fun WaveBackdrop(playing: Boolean, seed: String) {
     val hash = remember(seed) { seed.hashCode() }
     Canvas(modifier = Modifier.fillMaxSize()) {
-        drawRect(Color.Black)
-        if (playing) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF7A3CFF), Color(0xFF3A1478), Color.Transparent),
-                    center = Offset(size.width * 0.5f, size.height * 0.22f),
-                    radius = size.minDimension * 0.95f,
-                ),
-                radius = size.minDimension * 0.95f,
-                center = Offset(size.width * 0.5f, size.height * 0.22f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFB44CFF).copy(alpha = 0.55f), Color.Transparent),
-                    center = Offset(size.width * 0.18f, size.height * 0.38f),
-                    radius = size.minDimension * 0.55f,
-                ),
-                radius = size.minDimension * 0.55f,
-                center = Offset(size.width * 0.18f, size.height * 0.38f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF4A1C9A).copy(alpha = 0.7f), Color.Transparent),
-                    center = Offset(size.width * 0.86f, size.height * 0.30f),
-                    radius = size.minDimension * 0.5f,
-                ),
-                radius = size.minDimension * 0.5f,
-                center = Offset(size.width * 0.86f, size.height * 0.30f),
-            )
-        } else {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFFC107), Color(0xFFFF7A18), Color.Transparent),
-                    center = Offset(size.width * 0.52f, size.height * 0.20f),
-                    radius = size.minDimension * 0.72f,
-                ),
-                radius = size.minDimension * 0.72f,
-                center = Offset(size.width * 0.52f, size.height * 0.20f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFF2D8A), Color(0xFFB01060).copy(alpha = 0.4f), Color.Transparent),
-                    center = Offset(size.width * 0.12f, size.height * 0.16f),
-                    radius = size.minDimension * 0.62f,
-                ),
-                radius = size.minDimension * 0.62f,
-                center = Offset(size.width * 0.12f, size.height * 0.16f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFF4D2E), Color.Transparent),
-                    center = Offset(size.width * 0.92f, size.height * 0.18f),
-                    radius = size.minDimension * 0.58f,
-                ),
-                radius = size.minDimension * 0.58f,
-                center = Offset(size.width * 0.92f, size.height * 0.18f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFFE066).copy(alpha = 0.85f), Color.Transparent),
-                    center = Offset(size.width * (0.42f + (hash % 7) * 0.02f), size.height * 0.28f),
-                    radius = size.minDimension * 0.38f,
-                ),
-                radius = size.minDimension * 0.38f,
-                center = Offset(size.width * 0.48f, size.height * 0.28f),
-            )
-        }
+        drawRect(Color(0xFF031014))
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f), Color.Black),
-                startY = size.height * 0.34f,
-                endY = size.height * 0.72f,
+                colors = listOf(Color(0xFF062028), Color(0xFF031014), Color(0xFF01080A)),
+            ),
+        )
+        val ribbon = Path().apply {
+            moveTo(0f, size.height * 0.08f)
+            cubicTo(
+                size.width * 0.28f,
+                size.height * 0.02f,
+                size.width * 0.46f,
+                size.height * 0.22f,
+                size.width * 0.72f,
+                size.height * 0.12f,
+            )
+            cubicTo(
+                size.width * 0.90f,
+                size.height * 0.05f,
+                size.width,
+                size.height * 0.16f,
+                size.width,
+                size.height * 0.28f,
+            )
+            lineTo(size.width, 0f)
+            lineTo(0f, 0f)
+            close()
+        }
+        drawPath(
+            path = ribbon,
+            brush = Brush.linearGradient(
+                colors = if (playing) {
+                    listOf(Color(0xFF14F0D2), Color(0xFF0A7C86), Color.Transparent)
+                } else {
+                    listOf(Color(0xFF1AD6C4), Color(0xFF0B5C68), Color.Transparent)
+                },
+            ),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    if (playing) Color(0xFF3DFFE0).copy(alpha = 0.55f) else Color(0xFF2EE6FF).copy(alpha = 0.42f),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.18f, size.height * 0.16f),
+                radius = size.minDimension * 0.62f,
+            ),
+            radius = size.minDimension * 0.62f,
+            center = Offset(size.width * 0.18f, size.height * 0.16f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    if (playing) Color(0xFFFFC857).copy(alpha = 0.38f) else Color(0xFFFFB347).copy(alpha = 0.28f),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.88f, size.height * 0.22f),
+                radius = size.minDimension * 0.48f,
+            ),
+            radius = size.minDimension * 0.48f,
+            center = Offset(size.width * 0.88f, size.height * 0.22f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF0E8A7A).copy(alpha = 0.45f), Color.Transparent),
+                center = Offset(size.width * (0.52f + (hash % 5) * 0.02f), size.height * 0.34f),
+                radius = size.minDimension * 0.40f,
+            ),
+            radius = size.minDimension * 0.40f,
+            center = Offset(size.width * 0.54f, size.height * 0.34f),
+        )
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, Color(0xCC031014), Color(0xFF031014)),
+                startY = size.height * 0.30f,
+                endY = size.height * 0.68f,
             ),
         )
     }
@@ -269,7 +278,6 @@ private fun WaveBackdrop(playing: Boolean, seed: String) {
 
 @Composable
 private fun WaveHeader(
-    state: CatalogState,
     onSearch: () -> Unit,
     onAuth: () -> Unit,
     onUpload: () -> Unit,
@@ -278,22 +286,22 @@ private fun WaveHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0xFFFF4FA3), Color(0xFFFFC107))))
+                .background(Brush.linearGradient(listOf(Color(0xFF2EE6FF), Color(0xFFFFB347))))
                 .clickable(onClick = onAuth),
             contentAlignment = Alignment.Center,
         ) {
-            Text("M", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Text("M", color = Color(0xFF031014), fontWeight = FontWeight.Black, fontSize = 16.sp)
         }
         Text(
             "Моя волна",
-            color = Color(0xFFFFE14A),
+            color = Color(0xFF8AF1FF),
             fontWeight = FontWeight.Black,
             fontSize = 22.sp,
             textAlign = TextAlign.Center,
@@ -305,23 +313,20 @@ private fun WaveHeader(
         IconButton(onClick = onSearch) {
             Icon(Icons.Filled.Search, contentDescription = "Поиск", tint = MisucColors.Text)
         }
-        Text(
-            text = state.userName ?: "Войти",
-            color = MisucColors.Text,
-            fontSize = 13.sp,
-            modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onAuth)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-        )
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(38.dp)
                 .clip(CircleShape)
+                .background(Color(0xFF2EE6FF).copy(alpha = 0.16f))
                 .clickable(onClick = onUpload),
             contentAlignment = Alignment.Center,
         ) {
-            CoverArt(seed = state.userName ?: "upload", size = 28.dp, radius = 14.dp)
+            Icon(
+                imageVector = Icons.Outlined.CloudUpload,
+                contentDescription = "Загрузить трек",
+                tint = Color(0xFF8AF1FF),
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -437,11 +442,11 @@ private fun WaveHero(
 }
 
 @Composable
-private fun SectionHeader(title: String, action: String, onAction: () -> Unit) {
+private fun HomeSectionHeader(title: String, action: String, onAction: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, color = MisucColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
@@ -483,6 +488,17 @@ fun SectionTitle(text: String) {
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    )
+}
+
+@Composable
+private fun HomeSectionTitle(text: String) {
+    Text(
+        text = text,
+        color = MisucColors.Text,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
     )
 }
 
