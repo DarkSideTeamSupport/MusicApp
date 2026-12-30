@@ -117,6 +117,22 @@ track_colikes, idempotency_keys, rate_limits
   Название «Исполнитель - Трек» режется на artist/title, иначе artist = канал.
   Раньше были hitmo/tunemir/drivemusic/mp3xa/muzkit/pixabay — удалены.
   Диагностика: python tools/source_probe.py youtube "запрос" [--download]
+- Импорт плейлистов из Spotify/Яндекс.Музыки (app/services/playlist_import.py,
+  app/api/playlist_import_router.py, app/workers/playlist_import.py):
+  POST /import/playlist {url} (нужен вход) -> 202 {job_id, source, title, total} и задача
+  ARQ import_playlist: треки по очереди ищутся на YouTube (ytsearch) и качаются в
+  каталог (approved, дедуп по external_id, пауза 0.5 с между треками, лимит
+  PLAYLIST_IMPORT_MAX_TRACKS=100). Прогресс — GET /import/playlist/{job_id}
+  {status, total, done, added, failed, skipped, current}, состояние в Redis
+  import:job:<id> (TTL 24 ч). Spotify берётся из embed-страницы
+  (open.spotify.com/embed/playlist/<id> -> __NEXT_DATA__.trackList). Яндекс —
+  api.music.yandex.net/playlist/lk.<uuid> с X-Yandex-Music-Client; с зарубежного IP
+  API отдаёт 451, тогда сервер отвечает 503 PLAYLIST_SOURCE_UNAVAILABLE, а
+  Android-клиент сам забирает плейлист по ссылке (с российского IP телефона) и
+  отправляет {source, title, tracks[]} на сервер; можно задать YANDEX_MUSIC_PROXY
+  (или EXTERNAL_DOWNLOAD_PROXY) в .env, чтобы сервер ходил в Яндекс через прокси.
+  В приложении блок «Перенести плейлист» в «Коллекции»: поле ссылки, кнопка,
+  прогресс «Скачиваем N из M · источник», итог «Готово: добавлено X из Y».
 - Фоновая заливка каталога (app/workers/catalog.py: autosync_youtube, cron каждые
   YOUTUBE_AUTOSYNC_INTERVAL_MINUTES=30 мин, batch=3 трека за запуск, поиск
   YOUTUBE_AUTOSYNC_SEARCH_LIMIT=20): идёт по YOUTUBE_AUTOSYNC_QUERIES (новинки/хиты
@@ -194,7 +210,7 @@ Access TTL 15 минут, refresh 14 дней.
 - обложка до 5 МБ
 - длительность до 900 секунд
 В production /docs выключен.
-Android-приложение (версия 1.0.6, versionCode 7)
+Android-приложение (версия 1.0.7, versionCode 8)
 ------------------
 Экраны и вкладки:
 - вход / регистрация

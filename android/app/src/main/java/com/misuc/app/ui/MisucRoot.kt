@@ -116,6 +116,9 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                     onSearch = { nav.navigate(TabDest.Search.route) },
                     onAuth = { nav.navigate("auth") },
                     onUpload = { nav.navigate("upload") },
+                    onImportUrl = viewModel::setImportUrl,
+                    onImportStart = viewModel::startPlaylistImport,
+                    onImportDismiss = viewModel::dismissPlaylistImport,
                 )
             }
             composable(TabDest.Likes.route) {

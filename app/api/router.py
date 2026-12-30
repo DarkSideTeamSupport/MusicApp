@@ -10,6 +10,7 @@ from app.api.catalog_router import router as catalog_router
 from app.api.external_download_router import router as external_download_router
 from app.api.health import router as health_router
 from app.api.likes_router import router as likes_router
+from app.api.playlist_import_router import router as playlist_import_router
 from app.api.playlist_tracks_router import router as playlist_tracks_router
 from app.api.playlists_router import router as playlists_router
 from app.api.recommendations_router import router as recommendations_router
@@ -31,6 +32,7 @@ api_router.include_router(external_download_router)
 api_router.include_router(likes_router)
 api_router.include_router(playlists_router)
 api_router.include_router(playlist_tracks_router)
+api_router.include_router(playlist_import_router)
 api_router.include_router(recommendations_router)
 api_router.include_router(uploads_router)
 api_router.include_router(stream_router)

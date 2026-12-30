@@ -82,6 +82,12 @@ interface MisucApi {
     @GET("tracks/{id}")
     suspend fun track(@Path("id") id: String): TrackDto
 
+    @POST("import/playlist")
+    suspend fun importPlaylist(@Body body: ImportPlaylistRequestDto): ImportPlaylistStartDto
+
+    @GET("import/playlist/{jobId}")
+    suspend fun importPlaylistStatus(@Path("jobId") jobId: String): ImportPlaylistStatusDto
+
     @POST("uploads/track/init")
     suspend fun initTrackUpload(
         @Header("Idempotency-Key") idempotencyKey: String,

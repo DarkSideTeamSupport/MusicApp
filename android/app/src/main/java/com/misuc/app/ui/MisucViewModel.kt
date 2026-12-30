@@ -9,6 +9,7 @@ import com.misuc.app.data.model.Album
 import com.misuc.app.data.model.Artist
 import com.misuc.app.data.model.ExternalCandidate
 import com.misuc.app.data.model.Playlist
+import com.misuc.app.data.model.PlaylistImportProgress
 import com.misuc.app.data.model.ProviderError
 import com.misuc.app.data.model.HomeFeed
 import com.misuc.app.data.model.SearchHits
@@ -41,6 +42,10 @@ data class CatalogState(
     val playlistPickerTrack: Track? = null,
     val playlistBusy: Boolean = false,
     val playlistMessage: String? = null,
+    val importUrl: String = "",
+    val importBusy: Boolean = false,
+    val importProgress: PlaylistImportProgress? = null,
+    val importMessage: String? = null,
     val error: String? = null,
     val userName: String? = null,
     val loggedIn: Boolean = false,
@@ -69,6 +74,7 @@ class MisucViewModel(
     val catalog: StateFlow<CatalogState> = _catalog
     val playerState: StateFlow<PlayerUiState> = player.state
     private var searchJob: Job? = null
+    private var importJob: Job? = null
 
     init {
         player.bindUrlResolver { track ->
@@ -269,6 +275,81 @@ class MisucViewModel(
 
     fun dismissPlaylistMessage() {
         _catalog.value = _catalog.value.copy(playlistMessage = null)
+    }
+
+    fun setImportUrl(url: String) {
+        _catalog.value = _catalog.value.copy(importUrl = url, importMessage = null)
+    }
+
+    fun startPlaylistImport() {
+        val url = _catalog.value.importUrl.trim()
+        if (url.isEmpty() || _catalog.value.importBusy || _catalog.value.importProgress?.running == true) {
+            return
+        }
+        importJob?.cancel()
+        _catalog.value = _catalog.value.copy(importBusy = true, importMessage = null, importProgress = null)
+        importJob = viewModelScope.launch {
+            val outcome = runCatching { repository.importPlaylist(url) }
+            val started = outcome.getOrNull()
+            if (started == null) {
+                _catalog.value = _catalog.value.copy(
+                    importBusy = false,
+                    importMessage = importFailureMessage(outcome.exceptionOrNull()),
+                )
+                return@launch
+            }
+            _catalog.value = _catalog.value.copy(
+                importBusy = false,
+                importUrl = "",
+                importProgress = PlaylistImportProgress(
+                    status = "queued",
+                    source = started.source,
+                    title = started.title,
+                    total = started.total,
+                ),
+                importMessage = "Импортируем «${started.title}»",
+            )
+            pollPlaylistImport(started.jobId)
+        }
+    }
+
+    private suspend fun pollPlaylistImport(jobId: String) {
+        while (true) {
+            delay(2000)
+            val progress = runCatching { repository.importStatus(jobId) }.getOrNull() ?: continue
+            _catalog.value = _catalog.value.copy(importProgress = progress)
+            if (progress.finished || progress.jobFailed) break
+        }
+        val result = _catalog.value.importProgress
+        val message = when {
+            result == null -> null
+            result.jobFailed -> "Импорт не удался: ${result.error.orEmpty()}".trim()
+            else -> buildString {
+                append("Готово: добавлено ${result.added} из ${result.total}")
+                if (result.skipped > 0) append(", уже были в каталоге: ${result.skipped}")
+                if (result.failed > 0) append(", не найдено: ${result.failed}")
+            }
+        }
+        _catalog.value = _catalog.value.copy(importMessage = message)
+        reloadFeed()
+    }
+
+    fun dismissPlaylistImport() {
+        importJob?.cancel()
+        importJob = null
+        _catalog.value = _catalog.value.copy(importProgress = null, importMessage = null)
+    }
+
+    private fun importFailureMessage(error: Throwable?): String {
+        val text = error?.message.orEmpty()
+        return when {
+            text.contains("401") -> "Нужно войти в аккаунт"
+            text.contains("503") -> "Яндекс.Музыка недоступна с сервера: нужен российский прокси"
+            text.contains("422") -> "Проверьте ссылку на плейлист"
+            text.contains("Failed to connect") || text.contains("Unable to resolve") ->
+                "Нет связи с сервером"
+            else -> "Не удалось начать импорт"
+        }
     }
 
     fun addToPlaylist(playlist: Playlist) {

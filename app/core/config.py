@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     login_max_failures: int = 2
     login_lock_base_seconds: int = 86_400
 
-    android_version_code: int = 7
-    android_version_name: str = "1.0.6"
+    android_version_code: int = 8
+    android_version_name: str = "1.0.7"
     android_apk_url: str = ""
     android_update_message: str = "Доступна новая версия приложения"
 
@@ -74,6 +74,12 @@ class Settings(BaseSettings):
     external_download_timeout_seconds: int = 30
     youtube_download_timeout_seconds: int = 180
     youtube_max_concurrent_downloads: int = 3
+
+    playlist_import_enabled: bool = True
+    playlist_import_max_tracks: int = 100
+    yandex_music_api_base_url: str = "https://api.music.yandex.net"
+    yandex_music_proxy: str = ""
+    spotify_embed_base_url: str = "https://open.spotify.com"
 
     youtube_autosync_enabled: bool = True
     youtube_autosync_queries: str = (

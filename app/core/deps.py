@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import Depends, Header, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cache.layered import LayeredCache
@@ -37,6 +38,10 @@ def get_storage(request: Request) -> StorageClient:
 
 def get_queue(request: Request) -> JobQueue:
     return request.app.state.queue
+
+
+def get_redis(request: Request) -> Redis:
+    return request.app.state.redis
 
 
 def get_tokens(settings: Annotated[Settings, Depends(get_settings)]) -> TokenService:

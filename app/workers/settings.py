@@ -6,6 +6,7 @@ from app.core.database import init_engine
 from app.workers.catalog import autosync_youtube
 from app.workers.maintenance import cleanup_idempotency, refresh_colikes
 from app.workers.metadata import extract_track_metadata
+from app.workers.playlist_import import import_playlist
 from app.workers.queue import QUEUE_NAME
 
 
@@ -19,7 +20,7 @@ def autosync_minutes() -> set[int]:
 
 
 class WorkerSettings:
-    functions = [extract_track_metadata, autosync_youtube]
+    functions = [extract_track_metadata, autosync_youtube, import_playlist]
     cron_jobs = [
         cron(cleanup_idempotency, minute={0, 15, 30, 45}),
         cron(refresh_colikes, minute={5}),

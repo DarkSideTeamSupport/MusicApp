@@ -101,6 +101,52 @@ data class PlaylistTrackAddDto(
     @SerializedName("track_id") val trackId: String,
 )
 
+data class ImportPlaylistTrackDto(
+    val title: String,
+    val artist: String,
+)
+
+data class ImportPlaylistRequestDto(
+    val url: String? = null,
+    val source: String? = null,
+    val title: String? = null,
+    val tracks: List<ImportPlaylistTrackDto>? = null,
+)
+
+data class ImportPlaylistStartDto(
+    @SerializedName("job_id") val jobId: String,
+    val source: String = "",
+    val title: String = "",
+    val total: Int = 0,
+)
+
+data class ImportPlaylistStatusDto(
+    @SerializedName("job_id") val jobId: String,
+    val status: String = "",
+    val source: String = "",
+    val title: String = "",
+    val total: Int = 0,
+    val done: Int = 0,
+    val added: Int = 0,
+    val failed: Int = 0,
+    val skipped: Int = 0,
+    val current: String? = null,
+    val error: String? = null,
+) {
+    fun toModel() = com.misuc.app.data.model.PlaylistImportProgress(
+        status = status,
+        source = source,
+        title = title,
+        total = total,
+        done = done,
+        added = added,
+        failed = failed,
+        skipped = skipped,
+        current = current,
+        error = error,
+    )
+}
+
 data class LikeDto(
     val liked: Boolean = true,
 )
