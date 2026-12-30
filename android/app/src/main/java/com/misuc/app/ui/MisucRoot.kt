@@ -247,13 +247,15 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                 }
             },
         )
-        PlaylistPicker(
-            trackTitle = catalog.playlistPickerTrack?.title.orEmpty(),
-            playlists = catalog.playlists,
-            busy = catalog.playlistBusy,
-            onSelect = viewModel::addToPlaylist,
-            onDismiss = viewModel::closePlaylistPicker,
-        )
+        catalog.playlistPickerTrack?.let { pickerTrack ->
+            PlaylistPicker(
+                trackTitle = pickerTrack.title,
+                playlists = catalog.playlists,
+                busy = catalog.playlistBusy,
+                onSelect = viewModel::addToPlaylist,
+                onDismiss = viewModel::closePlaylistPicker,
+            )
+        }
         val context = LocalContext.current
         LaunchedEffect(catalog.playlistMessage) {
             val message = catalog.playlistMessage ?: return@LaunchedEffect

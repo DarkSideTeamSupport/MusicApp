@@ -30,12 +30,13 @@ import com.misuc.app.ui.theme.MisucColors
 
 @Composable
 fun PlaylistPicker(
-    trackTitle: String,
+    trackTitle: String?,
     playlists: List<Playlist>,
     busy: Boolean,
     onSelect: (Playlist) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (trackTitle == null) return
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MisucColors.Card,
