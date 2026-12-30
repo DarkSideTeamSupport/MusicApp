@@ -13,7 +13,7 @@ import kotlin.math.abs
  * но в виде PNG-байтов для MediaMetadata.artworkData.
  */
 object CoverArtwork {
-    private const val SIZE = 256
+    private const val SIZE = 128
 
     private val palettes = arrayOf(
         intArrayOf(0xFF0F766E.toInt(), 0xFF2DD4BF.toInt(), 0xFF134E4A.toInt()),
@@ -33,7 +33,7 @@ object CoverArtwork {
     private val cache = LinkedHashMap<String, ByteArray>(64, 0.75f, true)
 
     @Synchronized
-    fun png(seed: String): ByteArray {
+    fun artwork(seed: String): ByteArray {
         cache[seed]?.let { return it }
         val existing = cached
         if (existing != null && cachedSeed == seed) {
@@ -64,7 +64,7 @@ object CoverArtwork {
         paint.color = 0x4805070A
         canvas.drawCircle(size * 0.68f, size * 0.70f, size * 0.16f, paint)
         val bytes = ByteArrayOutputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
             out.toByteArray()
         }
         bitmap.recycle()

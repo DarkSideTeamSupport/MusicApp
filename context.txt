@@ -126,7 +126,7 @@ track_colikes, idempotency_keys, rate_limits
 - Импорт плейлистов из Spotify/Яндекс.Музыки (app/services/playlist_import.py,
   app/api/playlist_import_router.py, app/workers/playlist_import.py):
   POST /import/playlist {url} (нужен вход) -> 202 {job_id, source, title, total} и задача
-  ARQ import_playlist: треки по очереди ищутся на YouTube (ytsearch) и качаются в
+  ARQ import_playlist (job_timeout=3600, max_tries=3): треки ищутся на YouTube (ytsearch) и качаются в
   каталог (approved, дедуп по external_id, пауза 0.5 с между треками, лимит
   PLAYLIST_IMPORT_MAX_TRACKS=100). Прогресс — GET /import/playlist/{job_id}
   {status, total, done, added, failed, skipped, current}, состояние в Redis
@@ -141,7 +141,11 @@ track_colikes, idempotency_keys, rate_limits
   доступны — можно запускать несколько импортов подряд, каждый показывается своей
   строкой с прогрессом «Скачиваем N из M» и закрывается крестиком; воркер качает
   треки одного плейлиста параллельно (PLAYLIST_IMPORT_CONCURRENCY=4, общий семафор
-  YOUTUBE_MAX_CONCURRENT_DOWNLOADS=4), несколько джоб идут одновременно (max_jobs=8),
+  YOUTUBE_MAX_CONCURRENT_DOWNLOADS=8), несколько джоб идут одновременно (max_jobs=8),
+  в state хранятся entries и processed (возобновление с места остановки),
+  cron resume_stale_imports каждые 2 мин возвращает зависшие running-джобы в очередь
+  (а старые без entries помечает failed), поэтому деплой/рестарт воркера больше не
+  «вешает» импорт,
   resolve для YouTube пропускается (ExternalDownloadService.download_remote).
 - Фоновая заливка каталога (app/workers/catalog.py: autosync_youtube, cron каждые
   YOUTUBE_AUTOSYNC_INTERVAL_MINUTES=30 мин, batch=3 трека за запуск, поиск
@@ -160,6 +164,13 @@ track_colikes, idempotency_keys, rate_limits
   канал misuc_playback, иконка ic_stat_misuc, обложка через
   MediaMetadata.artworkData — player/CoverArtwork.kt, тап открывает MainActivity).
   Нижнее меню: только иконки (без текста), новые иконки (Rounded/Outlined + Crossfade),
+  у нижнего бара navigationBarsPadding (не залезает под системные кнопки),
+  плейер: systemBarsPadding, у имени артиста убрана обводка (простой Text),
+  прогресс вынесен в отдельный PlayerProgress/StateFlow (кнопки и экран не
+  перерисовываются каждые 500 мс), слайдер с локальным состоянием перетаскивания
+  (seek только по отпусканию), обложка для шторки 128px JPEG (быстрее старт/переключение),
+  тап по строке трека в поиске всегда запускает воспроизведение (у имени артиста
+  больше нет вложенного clickable).
   при выборе — пружинная анимация масштаба, круговая подсветка и точка-индикатор.
   Волна: заголовок «Волна», карточка «Моя волна» (без градиента, волна-декорация),
   жанры, «В тренде» (топ по прослушиваниям), артисты, альбомы, «Новинки».
@@ -226,7 +237,7 @@ Access TTL 15 минут, refresh 14 дней.
 - обложка до 5 МБ
 - длительность до 900 секунд
 В production /docs выключен.
-Android-приложение (версия 1.0.9, versionCode 10)
+Android-приложение (версия 1.0.10, versionCode 11)
 ------------------
 Экраны и вкладки:
 - вход / регистрация

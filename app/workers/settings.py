@@ -6,7 +6,7 @@ from app.core.database import init_engine
 from app.workers.catalog import autosync_youtube
 from app.workers.maintenance import cleanup_idempotency, refresh_colikes
 from app.workers.metadata import extract_track_metadata
-from app.workers.playlist_import import import_playlist
+from app.workers.playlist_import import import_playlist, resume_stale_imports
 from app.workers.queue import QUEUE_NAME
 
 
@@ -25,8 +25,11 @@ class WorkerSettings:
         cron(cleanup_idempotency, minute={0, 15, 30, 45}),
         cron(refresh_colikes, minute={5}),
         cron(autosync_youtube, minute=autosync_minutes()),
+        cron(resume_stale_imports, minute=set(range(0, 60, 2))),
     ]
     on_startup = startup
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     max_jobs = 8
+    job_timeout = 3600
+    max_tries = 3
     queue_name = QUEUE_NAME

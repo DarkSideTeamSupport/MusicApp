@@ -27,13 +27,16 @@ data class PlayerUiState(
     val queue: List<Track> = emptyList(),
     val index: Int = 0,
     val isPlaying: Boolean = false,
-    val positionMs: Long = 0L,
-    val durationMs: Long = 0L,
     val shuffle: Boolean = false,
     val repeat: Boolean = false,
 ) {
     val current: Track? get() = queue.getOrNull(index)
 }
+
+data class PlayerProgress(
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+)
 
 class PlayerController(context: Context) {
     private val appContext = context.applicationContext
@@ -43,6 +46,8 @@ class PlayerController(context: Context) {
     private var ticker: Job? = null
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state
+    private val _progress = MutableStateFlow(PlayerProgress())
+    val progress: StateFlow<PlayerProgress> = _progress
 
     private var urlResolver: (Track) -> String = { "" }
     private var fallbackResolver: (Track) -> String = { "" }
@@ -88,7 +93,7 @@ class PlayerController(context: Context) {
         ticker = scope.launch {
             while (isActive) {
                 publish()
-                delay(400)
+                delay(500)
             }
         }
     }
@@ -205,7 +210,7 @@ class PlayerController(context: Context) {
                     .setTitle(track?.title ?: "MISUC")
                     .setArtist(track?.artistName ?: "")
                     .setDisplayTitle(track?.title ?: "MISUC")
-                    .setArtworkData(CoverArtwork.png(seed), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .setArtworkData(CoverArtwork.artwork(seed), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                     .setExtras(extras)
                     .build(),
             )
@@ -224,10 +229,16 @@ class PlayerController(context: Context) {
     private fun publish() {
         val player = controller ?: return
         val duration = player.duration.takeIf { it > 0 } ?: 0L
-        _state.value = _state.value.copy(
-            isPlaying = player.isPlaying,
+        val nextProgress = PlayerProgress(
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = duration,
         )
+        if (nextProgress != _progress.value) {
+            _progress.value = nextProgress
+        }
+        val nextState = _state.value.copy(isPlaying = player.isPlaying)
+        if (nextState != _state.value) {
+            _state.value = nextState
+        }
     }
 }

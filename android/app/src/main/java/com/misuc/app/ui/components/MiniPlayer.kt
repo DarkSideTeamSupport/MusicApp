@@ -37,13 +37,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.misuc.app.player.PlayerProgress
 import com.misuc.app.player.PlayerUiState
 import com.misuc.app.ui.theme.MisucColors
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
+
+@Composable
+private fun MiniProgressBar(progress: StateFlow<PlayerProgress>) {
+    val value by progress.collectAsStateWithLifecycle()
+    val fraction = if (value.durationMs > 0) {
+        (value.positionMs.toFloat() / value.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val smoothProgress by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = tween(durationMillis = 500, easing = LinearEasing),
+        label = "miniProgress",
+    )
+    LinearProgressIndicator(
+        progress = { smoothProgress },
+        modifier = Modifier.fillMaxWidth().height(2.dp),
+        color = MisucColors.Teal,
+        trackColor = MisucColors.InkElevated,
+    )
+}
 
 @Composable
 fun MiniPlayer(
     state: PlayerUiState,
     liked: Boolean,
+    progress: StateFlow<PlayerProgress>,
     onOpen: () -> Unit,
     onToggle: () -> Unit,
     onLike: () -> Unit,
@@ -66,22 +91,7 @@ fun MiniPlayer(
                 .border(1.dp, MisucColors.Hairline, shape)
                 .clickable(onClick = onOpen),
         ) {
-            val progress = if (state.durationMs > 0) {
-                (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            val smoothProgress by animateFloatAsState(
-                targetValue = progress,
-                animationSpec = tween(durationMillis = 400, easing = LinearEasing),
-                label = "miniProgress",
-            )
-            LinearProgressIndicator(
-                progress = { smoothProgress },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = MisucColors.Teal,
-                trackColor = MisucColors.InkElevated,
-            )
+            MiniProgressBar(progress)
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

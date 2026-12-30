@@ -75,6 +75,7 @@ class MisucViewModel(
     )
     val catalog: StateFlow<CatalogState> = _catalog
     val playerState: StateFlow<PlayerUiState> = player.state
+    val playerProgress: StateFlow<com.misuc.app.player.PlayerProgress> = player.progress
     private var searchJob: Job? = null
     private var importPoller: Job? = null
     private var pendingImports = 0
@@ -352,10 +353,16 @@ class MisucViewModel(
     private fun ensureImportPolling() {
         if (importPoller?.isActive == true) return
         importPoller = viewModelScope.launch {
+            var idleTicks = 0
             while (true) {
                 delay(1500)
                 val active = _catalog.value.imports.filter { it.running && !it.pending }
-                if (active.isEmpty()) break
+                if (active.isEmpty()) {
+                    idleTicks += 1
+                    if (idleTicks >= 20) break
+                    continue
+                }
+                idleTicks = 0
                 val updates = mutableMapOf<String, com.misuc.app.data.model.PlaylistImportProgress>()
                 for (job in active) {
                     val progress = runCatching { repository.importStatus(job.id) }.getOrNull() ?: continue

@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -50,7 +51,7 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
         containerColor = MisucColors.Ink,
         bottomBar = {
             if (!hideChrome) {
-                Column {
+                Column(modifier = Modifier.navigationBarsPadding()) {
                     MiniPlayerHost(
                         viewModel = viewModel,
                         likedIds = catalog.likedIds,
@@ -174,6 +175,7 @@ fun MisucRoot(viewModel: MisucViewModel, onUpdate: (String) -> Unit = {}) {
                 val albumTitle = catalog.feed?.albums?.firstOrNull { it.id == track?.albumId }?.title
                 NowPlayingScreen(
                     player = player,
+                    progress = viewModel.playerProgress,
                     liked = track?.id in catalog.likedIds,
                     albumTitle = albumTitle,
                     onClose = { nav.popBackStack() },
@@ -282,6 +284,7 @@ private fun MiniPlayerHost(
     MiniPlayer(
         state = player,
         liked = player.current?.id in likedIds,
+        progress = viewModel.playerProgress,
         onOpen = onOpen,
         onToggle = viewModel::togglePlay,
         onLike = { player.current?.let(viewModel::toggleLike) },
